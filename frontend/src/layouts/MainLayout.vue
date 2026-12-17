@@ -54,7 +54,7 @@ async function logout() {
   <el-container class="shell">
     <el-aside :width="collapsed ? '64px' : '220px'" class="aside">
       <div class="brand" :class="{ mini: collapsed }">
-        <div class="brand-mark">{{ ui.branding.brand_logo_text || 'AL' }}</div>
+        <div class="brand-mark">{{ ui.branding.brand_logo_text || 'AF' }}</div>
         <div v-if="!collapsed" class="brand-text">
           <strong>{{ ui.branding.brand_title }}</strong>
           <span v-if="ui.branding.brand_subtitle">{{ ui.branding.brand_subtitle }}</span>

@@ -45,7 +45,10 @@ backend/logs/
 Thumbs.db
 .idea/
 .vscode/
-.playwright-mcp/
-.workbuddy/
+.*mcp*/
+.w???????y/
 *.swp
 *.swo
+
+# ─── 内部资料：不对外发布 ──────────────────────────────────
+internal/

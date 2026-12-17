@@ -33,10 +33,10 @@ MAX_TEXT_LEN = 200
 def _defaults() -> dict[str, str]:
     return {
         "app_name": settings.APP_NAME,
-        "brand_title": "Apiloop",
+        "brand_title": "APIForge",
         "brand_subtitle": "接口自动化测试平台",
-        "brand_logo_text": "AL",
-        "login_title": "Apiloop",
+        "brand_logo_text": "AF",
+        "login_title": "APIForge",
         "login_subtitle": "接口自动化测试 · 流量录制 · 用例生成 · 自动执行",
         "login_tip": "",
         "demo_text": "",

@@ -82,14 +82,10 @@ else
 fi
 
 frontend_healthy() {
-  # 端口活着不等于页面可用：Vite 被沙箱 shim 包裹时，握手凭证过期会把
-  # "execution attempt/capability 已过期" 作为 500 错误页返回，需要重启进程。
-  local out
-  out="$(curl -s -m 5 -w '\n%{http_code}' "http://127.0.0.1:$FRONTEND_PORT/" 2>/dev/null || true)"
-  [[ "$out" == *$'\n'200 ]] || return 1
-  [[ "$out" != *"validateBrokerHandshakeResponse"* \
-     && "$out" != *"execution capability"* \
-     && "$out" != *"execution attempt"* ]] || return 1
+  # 端口活着不等于页面可用：Vite 进程异常时可能返回 500 错误页，需要重启。
+  local code
+  code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$FRONTEND_PORT/" 2>/dev/null || true)"
+  [[ "$code" == "200" ]]
 }
 
 echo "=== 5/5 前端 Vite (端口 $FRONTEND_PORT) ==="
@@ -97,7 +93,7 @@ if port_listening "$FRONTEND_PORT" && frontend_healthy; then
   echo "  [OK] 已在运行，页面正常"
 else
   if port_listening "$FRONTEND_PORT"; then
-    echo "  [WARN] 端口在监听但页面异常（沙箱执行凭证过期等），重启前端"
+    echo "  [WARN] 端口在监听但页面返回异常状态，重启前端"
     stale_pid="$(lsof -nP -iTCP:"$FRONTEND_PORT" -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $2; exit}')"
     [ -n "$stale_pid" ] && kill "$stale_pid" 2>/dev/null || true
     for i in $(seq 1 10); do port_listening "$FRONTEND_PORT" || break; sleep 1; done

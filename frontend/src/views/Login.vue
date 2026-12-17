@@ -47,7 +47,7 @@ async function submit() {
   <div class="login-page">
     <div class="login-card">
       <div class="login-head">
-        <div class="login-logo">{{ ui.branding.brand_logo_text || 'AL' }}</div>
+        <div class="login-logo">{{ ui.branding.brand_logo_text || 'AF' }}</div>
         <h1>{{ ui.branding.login_title }}</h1>
         <p v-if="ui.branding.login_subtitle">{{ ui.branding.login_subtitle }}</p>
       </div>

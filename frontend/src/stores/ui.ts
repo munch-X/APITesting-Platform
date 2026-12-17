@@ -19,11 +19,11 @@ export interface Branding {
 
 // 仅作后端未就绪时的占位，真实值一律来自 /system/branding，页面不写死产品信息
 const fallback: Branding = {
-  app_name: 'Apiloop 接口自动化测试平台',
-  brand_title: 'Apiloop',
+  app_name: 'APIForge 接口自动化测试平台',
+  brand_title: 'APIForge',
   brand_subtitle: '接口自动化测试平台',
-  brand_logo_text: 'AL',
-  login_title: 'Apiloop',
+  brand_logo_text: 'AF',
+  login_title: 'APIForge',
   login_subtitle: '接口自动化测试 · 流量录制 · 用例生成 · 自动执行',
   login_tip: '',
   demo_text: '',

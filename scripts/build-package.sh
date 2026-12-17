@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 生成 tar.gz 部署包：release/apiloop-<时间戳>.tar.gz
+# 生成 tar.gz 部署包：release/apiforge-<时间戳>.tar.gz
 # 包内含：后端源码、前端构建产物 dist、采集插件、安装/启停脚本、文档与 .env 模板
 # 用法：./scripts/build-package.sh [--skip-frontend]   （--skip-frontend 复用已有 frontend/dist）
 set -euo pipefail
@@ -37,7 +37,7 @@ fi
 echo "=== 2/3 组装发布目录 ==="
 VERSION="$(date +%Y%m%d%H%M)"
 OUT_DIR="$ROOT/release"
-PKG="apiloop-$VERSION"
+PKG="apiforge-$VERSION"
 # 直接组装在 release/<包名>/ 下（保留解压后的完整目录，便于核对；release/ 已被 gitignore）
 DIST_DIR="$OUT_DIR/$PKG"
 mkdir -p "$DIST_DIR/scripts" "$DIST_DIR/frontend"
