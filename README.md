@@ -1,7 +1,7 @@
-# 接口自动化测试平台
+# Apiloop · 接口自动化测试平台
 
-把真实业务流量变成可回归的接口用例：**录制 → 接口资产 → 调试 → 用例 → 场景/计划 → 执行 → 报告**。
-支持 Web、Android、iOS、微信小程序、H5 等应用端，界面全中文。
+Apiloop 是一套把真实业务流量变成可回归接口用例的自动化测试平台：**录制 → 接口资产 → 调试 → 用例 → 场景/计划 → 执行 → 报告**。
+支持 Web、Android、iOS、微信小程序、H5 等应用端，界面全中文。产品名、Logo 文案、登录页文案均可在「系统设置 → 界面配置」中随时修改，不写死在代码里。
 
 ---
 
@@ -26,11 +26,11 @@ cd <项目目录>
 ```bash
 # ① 开发机打包（自动构建前端，生成 dist）
 ./scripts/build-package.sh
-# 产物：release/api-platform-<时间戳>.tar.gz   拷到目标服务器
+# 产物：release/apiloop-<时间戳>.tar.gz   拷到目标服务器
 
 # ② 目标服务器
-tar -xzf api-platform-202612171600.tar.gz
-cd api-platform-202612171600
+tar -xzf apiloop-202612171600.tar.gz
+cd apiloop-202612171600
 ./scripts/install.sh --port 8080     # 建虚拟环境、装依赖、数据库迁移、启动
 ```
 

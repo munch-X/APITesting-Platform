@@ -84,7 +84,7 @@ export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:15432/mitm_platform
 
 ```bash
 ./scripts/build-package.sh
-# 产物：release/api-platform-<YYYYMMDDHHMM>.tar.gz 与同名 .sha256
+# 产物：release/apiloop-<YYYYMMDDHHMM>.tar.gz 与同名 .sha256
 # （release/ 已被 .gitignore 忽略；同名未压缩目录可留作核对）
 ```
 
@@ -93,8 +93,8 @@ export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:15432/mitm_platform
 ### 安装与启动（目标机，Python 3.12+）
 
 ```bash
-tar -xzf api-platform-202612171600.tar.gz
-cd api-platform-202612171600
+tar -xzf apiloop-202612171600.tar.gz
+cd apiloop-202612171600
 ./scripts/install.sh --port 8080
 ```
 
@@ -118,7 +118,7 @@ cd api-platform-202612171600
 - 端口优先级：命令行 `--port` > 环境变量 `APP_PORT` > `.env` 的 `APP_PORT` > `8080`。
 - 启动脚本会输出本机与全部网卡访问地址；进程 PID 在 `data/pids/server.pid`，日志在 `logs/server.log`。
 - 验证：`curl http://127.0.0.1:9090/health`、浏览器打开 `http://<服务器IP>:9090/`（`/dashboard` 刷新直接进入，不会 404）。
-- systemd 示例：`ExecStart=/opt/api-platform/scripts/serve.sh --port 9090`，`WorkingDirectory=/opt/api-platform`。
+- systemd 示例：`ExecStart=/opt/apiloop/scripts/serve.sh --port 9090`，`WorkingDirectory=/opt/apiloop`。
 
 ## 2. 生产部署（Docker Compose）
 

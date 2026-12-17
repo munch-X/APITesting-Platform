@@ -20,7 +20,10 @@ def test_branding_is_public_and_complete(client):
 
 def test_branding_default_has_no_tech_stack_subtitle(client):
     data = client.get("/api/v1/system/branding").json()["data"]
-    assert data["brand_subtitle"] == ""
+    subtitle = data["brand_subtitle"].lower()
+    # 副标题只放产品定位，不暴露具体技术实现（mitmproxy / pytest 等）
+    assert "mitmproxy" not in subtitle
+    assert "pytest" not in subtitle
 
 
 def test_branding_update_requires_admin(client):

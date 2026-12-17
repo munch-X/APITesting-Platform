@@ -13,7 +13,8 @@ class Settings(BaseSettings):
         env_file=(".env", "../.env"), env_file_encoding="utf-8", extra="ignore"
     )
 
-    APP_NAME: str = "接口自动化测试平台"
+    # 产品名只作默认值，运行期可在「系统管理 → 界面配置」修改，页面不写死
+    APP_NAME: str = "Apiloop 接口自动化测试平台"
     ENV: str = "local"
     DEBUG: bool = True
     SECRET_KEY: str = "dev-only-secret-change-me"
