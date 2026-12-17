@@ -10,6 +10,8 @@
 ./scripts/dev-stop.sh      # 停止
 ```
 
+端口不写死：`BACKEND_PORT` / `FRONTEND_PORT` 可用环境变量或 `.env` 覆盖（如 `BACKEND_PORT=18080 FRONTEND_PORT=5273 ./scripts/dev-start.sh`），Vite 读取 `VITE_DEV_PORT`/`FRONTEND_PORT` 并带 `strictPort`（被占用直接报错，不会悄悄换端口）。
+
 手工分步启动（等价路径）：
 
 ```bash
@@ -74,6 +76,50 @@ export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:15432/mitm_platform
 
 验收结果：`alembic current → 0001_initial (head)`；20 张表（19 业务 + `alembic_version`）；`QueuePool size=10 max_overflow=20`；`TEST_DATABASE_URL` 指向该库时 24 项测试全部通过；经前端 Vite 代理完成项目 / 环境 / 应用端（web/android/ios/miniapp/h5）CRUD 冒烟。
 
+## 1.2 tar.gz 单端口部署（推荐；目标机无需 Node）
+
+后端会自动托管 `frontend/dist`（SPA 回退 `index.html`），因此部署后**前端页面与 API 共用同一个端口**，无需 Nginx。
+
+### 打包（开发机 / CI，有 Node 环境）
+
+```bash
+./scripts/build-package.sh
+# 产物：release/api-platform-<YYYYMMDDHHMM>.tar.gz 与同名 .sha256
+# （release/ 已被 .gitignore 忽略；同名未压缩目录可留作核对）
+```
+
+包内结构：`backend/`（不含 tests 与运行数据）、`frontend/dist/`、`mitm_addon/`、`scripts/{install,serve,start-server,stop-server}.sh`、`docs/`、`README.md`、`.env.example`、`requirements.txt`。
+
+### 安装与启动（目标机，Python 3.12+）
+
+```bash
+tar -xzf api-platform-202612171600.tar.gz
+cd api-platform-202612171600
+./scripts/install.sh --port 8080
+```
+
+`install.sh` 依次完成：
+1. 首次运行时由 `.env.example` 生成 `.env`；带 `--port` 时写回 `APP_PORT`；
+2. 创建 `.venv` 并安装 `requirements.txt`；
+3. `alembic upgrade head` 迁移数据库（默认 SQLite，开箱即用；生产请改 `.env` 的 `DATABASE_URL` 为 PostgreSQL 连接串）；
+4. 调用 `scripts/start-server.sh` 后台启动，并等待 `/health` 返回 200 后打印访问地址。
+
+### 端口与常用命令（端口不写死）
+
+| 操作 | 命令 |
+|---|---|
+| 指定端口安装/启动 | `./scripts/install.sh --port 9090` |
+| 后台启动（读 `.env` 的 `APP_PORT`） | `./scripts/start-server.sh` 或 `--port 9090` |
+| 前台运行（systemd / 容器友好） | `./scripts/serve.sh --port 9090 --host 0.0.0.0` |
+| 停止 | `./scripts/stop-server.sh` |
+| 改默认端口 | 编辑 `.env` 的 `APP_PORT=9090` |
+| 只安装不启动 / 跳过依赖或迁移 | `./scripts/install.sh --no-start` / `--no-deps` / `--skip-migrate` |
+
+- 端口优先级：命令行 `--port` > 环境变量 `APP_PORT` > `.env` 的 `APP_PORT` > `8080`。
+- 启动脚本会输出本机与全部网卡访问地址；进程 PID 在 `data/pids/server.pid`，日志在 `logs/server.log`。
+- 验证：`curl http://127.0.0.1:9090/health`、浏览器打开 `http://<服务器IP>:9090/`（`/dashboard` 刷新直接进入，不会 404）。
+- systemd 示例：`ExecStart=/opt/api-platform/scripts/serve.sh --port 9090`，`WorkingDirectory=/opt/api-platform`。
+
 ## 2. 生产部署（Docker Compose）
 
 ```bash
@@ -88,6 +134,7 @@ docker compose logs -f backend
 - 后端启动命令会先执行 `alembic upgrade head` 再启动 uvicorn。
 - 前端 Nginx 将 `/api` 与 `/health` 代理到 `backend:8000`。
 - 数据卷：PostgreSQL `pgdata`、宿主机 `./data` 与 `./logs` 映射到后端（Redis 异步队列未接入，故不部署未使用的服务）。
+- 端口可改（`.env`）：`APP_PORT`（前端对外，默认 8080）、`BACKEND_PORT`（后端对外，默认 8000）、`POSTGRES_PORT`（数据库对外，默认 5432）。
 
 ### 环境变量说明（关键项）
 

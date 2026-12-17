@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import (
     ai, applications, auth, capture, cases, debug, endpoints, environments,
@@ -122,6 +126,40 @@ def health():
     return ok({"status": "up", "version": "1.0.0", "env": settings.ENV})
 
 
+def _resolve_frontend_dist() -> Path | None:
+    raw = settings.FRONTEND_DIST.strip()
+    # backend/app/main.py -> 项目根是 parents[2]
+    base = Path(raw).expanduser() if raw else Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    return base if (base / "index.html").is_file() else None
+
+
+_frontend_dist = _resolve_frontend_dist()
+
+
 @app.get("/", tags=["系统"])
 def root():
+    # 单端口部署（dist 存在）时根路径直接进前端登录页；纯后端模式返回 API 信息
+    if _frontend_dist is not None:
+        return FileResponse(_frontend_dist / "index.html")
     return ok({"name": settings.APP_NAME, "docs": "/docs"})
+
+
+# ─── 前端构建产物托管（tar.gz 单端口部署；开发模式无 dist 时自动跳过） ───
+# 前端用 history 路由（/dashboard、/flows 等），因此未命中的非 API 路径一律回退 index.html。
+_API_PREFIXES = ("api/", "docs", "redoc", "openapi.json")
+
+
+class _SpaStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code == 404 and not path.startswith(_API_PREFIXES):
+                return await super().get_response("index.html", scope)
+            raise
+
+
+if _frontend_dist is not None:
+    # 挂在最后：/api、/docs、/health 等已注册路由优先匹配，其余交给 SPA
+    app.mount("/", _SpaStaticFiles(directory=str(_frontend_dist), html=True), name="frontend")
+    logger.info("已托管前端构建产物：%s", _frontend_dist)

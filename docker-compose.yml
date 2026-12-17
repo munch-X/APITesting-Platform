@@ -9,7 +9,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      # 宿主机端口可改：.env 中设置 POSTGRES_PORT=15432
+      - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d mitm_platform"]
       interval: 10s
@@ -49,7 +50,8 @@ services:
       - ./data:/app/data
       - ./logs:/app/logs
     ports:
-      - "8000:8000"
+      # 宿主机端口可改：.env 中设置 BACKEND_PORT=18000（容器内仍为 8000）
+      - "${BACKEND_PORT:-8000}:8000"
 
   frontend:
     build:
@@ -59,7 +61,8 @@ services:
     depends_on:
       - backend
     ports:
-      - "8080:80"
+      # 对外访问端口可改：.env 中设置 APP_PORT=9090
+      - "${APP_PORT:-8080}:80"
 
 volumes:
   pgdata:

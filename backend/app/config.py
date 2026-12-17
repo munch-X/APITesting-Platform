@@ -44,6 +44,8 @@ class Settings(BaseSettings):
 
     UPLOAD_DIR: str = "./data/uploads"
     CAPTURE_BUFFER_DB: str = "./data/capture_buffer.db"
+    # 前端构建产物目录（tar.gz 单端口部署时由后端托管）；留空则自动探测 <项目根>/frontend/dist
+    FRONTEND_DIST: str = ""
 
     # 留空时由 /capture/sessions/{id}/start 的请求地址自动推导（适配任意后端端口/局域网地址）；
     # Docker Compose 中显式配置为 http://backend:8000/api/v1

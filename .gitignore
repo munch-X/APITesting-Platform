@@ -26,9 +26,10 @@ dist/
 *.tsbuildinfo
 .vite/
 
-# ─── 运行产物：数据库 / 日志 / PID / 上传 / 采集缓冲 ─────────
+# ─── 运行产物：数据库 / 日志 / PID / 上传 / 采集缓冲 / 部署包 ──
 data/
 logs/
+release/
 backend/data/
 backend/logs/
 *.db

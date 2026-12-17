@@ -18,6 +18,8 @@ os.environ["CAPTURE_API_TOKEN"] = "test-capture-token"
 os.environ["DEFAULT_ADMIN_USERNAME"] = "admin"
 os.environ["DEFAULT_ADMIN_PASSWORD"] = "admin123456"
 os.environ["AI_ENABLED"] = "false"
+# 测试只看纯后端行为：显式指向不存在的目录，避免本机已构建的 frontend/dist 改变 "/" 响应
+os.environ["FRONTEND_DIST"] = os.path.join(TEST_DIR, "no-frontend-dist")
 
 from fastapi.testclient import TestClient  # noqa: E402
 

@@ -102,20 +102,30 @@ else
     [ -n "$stale_pid" ] && kill "$stale_pid" 2>/dev/null || true
     for i in $(seq 1 10); do port_listening "$FRONTEND_PORT" || break; sleep 1; done
   fi
-  ( cd "$ROOT/frontend" && ./node_modules/.bin/vite --host 0.0.0.0 \
+  ( cd "$ROOT/frontend" && VITE_DEV_PORT="$FRONTEND_PORT" \
+      ./node_modules/.bin/vite --host 0.0.0.0 --port "$FRONTEND_PORT" \
       >> "$LOG_DIR/frontend.log" 2>&1 ) &
   echo $! > "$PID_DIR/frontend.pid"
   wait_port "$FRONTEND_PORT" frontend
 fi
 
-# 多网卡/虚拟网卡场景下列出全部非回环 IPv4，方便用任意本机 IP 或局域网地址访问
+# 多网卡/虚拟网卡场景下列出全部非回环 IPv4：
+#   127.0.0.1 仅本机可用；其他设备 / 虚拟机访问必须用本机网卡 IP（不要填虚拟机自己的 IP，也不要在别的机器上填 127.0.0.1）
 LAN_IPS="$(ifconfig 2>/dev/null | awk '/inet [0-9]/ && $2 !~ /^127\./ {print $2}' | sort -u || true)"
 echo
 echo "================ 访问地址 ================"
-echo "  前端页面   http://127.0.0.1:${FRONTEND_PORT}   （或 http://localhost:${FRONTEND_PORT}）"
-for lan_ip in $LAN_IPS; do echo "  局域网     http://$lan_ip:${FRONTEND_PORT}"; done
+echo "  本机浏览器   http://127.0.0.1:${FRONTEND_PORT}   （或 http://localhost:${FRONTEND_PORT}）"
+if [ -n "$LAN_IPS" ]; then
+  echo "  本机网卡 IP（其他设备 / 虚拟机访问用这些）："
+  for lan_ip in $LAN_IPS; do echo "    http://$lan_ip:${FRONTEND_PORT}"; done
+  echo "  提示：在虚拟机里访问时，请填宿主机的网卡 IP（如 bridge 网关 IP），"
+  echo "        不要填虚拟机自己的 IP（那是访问虚拟机自己），也不要填 127.0.0.1。"
+else
+  echo "  [WARN] 未检测到非回环网卡 IP，其他设备暂时无法访问"
+fi
 echo "  后端文档   http://127.0.0.1:$BACKEND_PORT/docs"
 echo "  健康检查   http://127.0.0.1:$BACKEND_PORT/health"
+echo "  改端口     BACKEND_PORT=18080 FRONTEND_PORT=5273 ./scripts/dev-start.sh（先 ./scripts/dev-stop.sh）"
 echo "  登录账号   ${DEFAULT_ADMIN_USERNAME:-admin}（密码见 .env / 环境变量，不在此打印）"
 echo "  停止服务   ./scripts/dev-stop.sh"
 echo "  查看状态   ./scripts/dev-status.sh"
