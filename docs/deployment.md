@@ -1,0 +1,155 @@
+# 部署手册
+
+## 1. 本地开发部署（已验证）
+
+推荐一键启动（PostgreSQL + 后端 + 前端，均绑定 `0.0.0.0`）：
+
+```bash
+./scripts/dev-start.sh     # 端口 15432 / 18000 / 5173
+./scripts/dev-status.sh    # 探活：端口、HTTP、登录、PG
+./scripts/dev-stop.sh      # 停止
+```
+
+手工分步启动（等价路径）：
+
+```bash
+# 1) Python 环境
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env
+
+# 2) 后端（默认 18000；本机 8000 已被其它服务占用）
+cd backend
+../.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 18000 --reload
+
+# 3) 前端（vite 已配置 host 0.0.0.0 且默认代理 18000）
+cd ../frontend
+npm install
+npm run dev
+```
+
+如需改用其它后端端口，启动前端时同步指定代理目标：
+
+```bash
+../.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000  # 仅当 8000 空闲
+cd ../frontend && VITE_API_TARGET=http://127.0.0.1:8000 npm run dev
+```
+
+验证：
+
+```bash
+curl http://127.0.0.1:18000/health
+# {"code":0,...,"data":{"status":"up","version":"1.0.0","env":"local"}}
+curl http://127.0.0.1:5173/health          # 前端代理链路
+curl http://<本机局域网IP>:5173/           # 局域网入口
+
+cd backend && ../.venv/bin/python -m pytest tests -q
+# 24 passed（SQLite）
+
+# 在已启动的 PostgreSQL 上跑同一套测试
+TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:15432/mitm_platform \
+  ../.venv/bin/python -m pytest tests -q
+# 24 passed（PostgreSQL）
+
+cd frontend && npm run build
+# ✓ built
+```
+
+## 1.1 PostgreSQL 直连部署（阶段一实机验收路径）
+
+不依赖 Docker 镜像时，可用本地 PostgreSQL 16 完成相同部署（本次已实测 16.16）：
+
+```bash
+# 初始化并启动（端口可自定义，避免与已有服务冲突）
+initdb -D /tmp/pg-local/data -U postgres --auth=trust --no-instructions
+postgres -D /tmp/pg-local/data -p 15432 -c listen_addresses=127.0.0.1
+psql -h 127.0.0.1 -p 15432 -U postgres -d postgres -c "CREATE DATABASE mitm_platform;"
+
+# 迁移 + 启动后端
+cd backend
+export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:15432/mitm_platform
+../.venv/bin/alembic upgrade head
+../.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 18000
+```
+
+验收结果：`alembic current → 0001_initial (head)`；20 张表（19 业务 + `alembic_version`）；`QueuePool size=10 max_overflow=20`；`TEST_DATABASE_URL` 指向该库时 24 项测试全部通过；经前端 Vite 代理完成项目 / 环境 / 应用端（web/android/ios/miniapp/h5）CRUD 冒烟。
+
+## 2. 生产部署（Docker Compose）
+
+```bash
+cp .env.example .env
+# 必须修改：SECRET_KEY、DEFAULT_ADMIN_PASSWORD、CAPTURE_API_TOKEN、POSTGRES_PASSWORD
+# 生产建议：ALLOWED_TARGET_HOSTS 填写允许调试的目标域名
+docker compose up -d --build
+docker compose ps
+docker compose logs -f backend
+```
+
+- 后端启动命令会先执行 `alembic upgrade head` 再启动 uvicorn。
+- 前端 Nginx 将 `/api` 与 `/health` 代理到 `backend:8000`。
+- 数据卷：PostgreSQL `pgdata`、宿主机 `./data` 与 `./logs` 映射到后端（Redis 异步队列未接入，故不部署未使用的服务）。
+
+### 环境变量说明（关键项）
+
+| 变量 | 说明 |
+|---|---|
+| `DATABASE_URL` | 本地默认 SQLite；Docker 中由 compose 注入 PostgreSQL 连接串 |
+| `DB_POOL_SIZE` | PostgreSQL 连接池常驻连接数（默认 10） |
+| `DB_MAX_OVERFLOW` | 连接池允许的超额连接数（默认 20） |
+| `DB_POOL_RECYCLE` | 连接回收秒数（默认 1800） |
+| `DB_POOL_TIMEOUT` | 获取连接等待秒数（默认 30） |
+| `DB_CONNECT_TIMEOUT` | libpq 建连超时秒数（默认 10，迁移同样生效） |
+| `TEST_DATABASE_URL` | 可选：让 pytest 全套用例跑在指定数据库上（如 PostgreSQL） |
+| `SECRET_KEY` | JWT 签名密钥，生产必须更换 |
+| `DEFAULT_ADMIN_PASSWORD` | 首次启动创建的管理员密码 |
+| `CAPTURE_API_TOKEN` | 采集插件上报令牌，需与采集机环境变量一致 |
+| `ALLOWED_TARGET_HOSTS` | 允许调试/执行的目标主机白名单（逗号分隔） |
+| `ALLOW_PRIVATE_NETWORK` | 是否允许私网地址（默认 false） |
+| `MAX_BODY_SIZE` | 单条请求/响应体大小上限（默认 2 MiB） |
+| `AI_ENABLED` / `AI_BASE_URL` / `AI_API_KEY` | 外部 AI 模型配置，未配置时离线 |
+
+## 3. 采集机部署
+
+采集机需要 Python 3.12 + mitmproxy：
+
+```bash
+pip install mitmproxy
+export CAPTURE_API_BASE=http://<后端地址>:8000/api/v1
+export CAPTURE_API_TOKEN=<与后端一致>
+export CAPTURE_ID=<会话 capture_id>
+export CAPTURE_PROJECT_ID=<项目ID>
+export CAPTURE_APPLICATION_ID=<应用端ID>
+export CAPTURE_BUFFER_DB=./data/capture_buffer.db
+mitmdump -s /path/to/mitm_addon/capture.py --listen-port 8888 --set flow_detail=0
+```
+
+平台「流量录制 → 启动命令」会生成对应命令与环境变量（令牌脱敏）。客户端设置代理后访问 `http://mitm.it` 安装 CA 证书。
+
+## 4. 数据库备份与恢复
+
+```bash
+# 备份
+docker compose exec -T postgres pg_dump -U postgres -Fc mitm_platform > backup_$(date +%F).dump
+
+# 恢复
+cat backup_YYYY-MM-DD.dump | docker compose exec -T postgres pg_restore -U postgres -d mitm_platform --clean --if-exists
+```
+
+## 5. 升级
+
+```bash
+git pull
+docker compose up -d --build
+# 后端容器启动时自动执行 alembic upgrade head
+```
+
+## 6. 故障排查
+
+| 现象 | 排查 |
+|---|---|
+| 采集不到流量 | 检查代理设置、CA 证书、域名白名单和静态资源过滤；看后端 `/logs/capture_*.log` |
+| 上报 401 | 采集机与后端的 `CAPTURE_API_TOKEN` 不一致 |
+| 查询无数据 | 确认项目/环境筛选条件；默认分页从第 1 页开始 |
+| 调试被 403 | 目标地址被 SSRF 策略拦截，配置 `ALLOWED_TARGET_HOSTS` |
+| 前端空白 | 检查浏览器控制台；确认 `/api` 代理指向后端 |
+| 执行全部 error | 检查目标环境是否可达、JSON 请求体格式、SSRF 白名单 |
