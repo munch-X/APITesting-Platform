@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { debugApi, endpointApi, envApi } from '@/api'
+import { appApi, debugApi, endpointApi, envApi } from '@/api'
 import { useUserStore } from '@/stores/user'
 
 const user = useUserStore()
@@ -17,6 +17,7 @@ const keyword = ref('')
 const selectedId = ref<number | null>(null)
 const template = ref<any>(null)
 const environments = ref<any[]>([])
+const clientProfiles = ref<any[]>([])
 const response = ref<any>(null)
 const loading = ref(false)
 const listLoading = ref(false)
@@ -27,7 +28,7 @@ const record = ref(false)
 const savingCase = ref(false)
 
 const request = reactive<any>({
-  method: 'GET', url: '', environment_id: null,
+  method: 'GET', url: '', environment_id: null, client_type: '',
   headers: [{ key: 'Content-Type', value: 'application/json', enabled: true }],
   query: [{ key: '', value: '', enabled: true }],
   body_type: 'none', body: '{\n  \n}', timeout: 15, verify_ssl: true,
@@ -36,12 +37,14 @@ const request = reactive<any>({
 async function load() {
   listLoading.value = true
   try {
-    const [eps, envs, hist] = await Promise.all([
-      debugApi.endpoints({}), envApi.list({ page: 1, page_size: 200 }), debugApi.history({ page: 1, page_size: 20 }),
+    const [eps, envs, hist, profiles] = await Promise.all([
+      debugApi.endpoints({}), envApi.list({ page: 1, page_size: 200 }),
+      debugApi.history({ page: 1, page_size: 20 }), appApi.clientProfiles(),
     ]) as any[]
     endpoints.value = eps || []
     environments.value = envs.items
     history.value = hist.items
+    clientProfiles.value = profiles.profiles || []
   } finally { listLoading.value = false }
 }
 
@@ -83,7 +86,7 @@ async function send() {
       headers: toMap(request.headers), query: toMap(request.query),
       body_type: request.body_type, body, variables,
       timeout: Number(request.timeout), verify_ssl: request.verify_ssl,
-      record: record.value,
+      record: record.value, client_type: request.client_type || undefined,
     })
     activeTab.value = 'response'
     if (record.value && response.value?.endpoint_id) {
@@ -107,6 +110,7 @@ async function saveAsCase() {
       body_type: request.body_type, body: request.body_type === 'json' ? JSON.parse(request.body || '{}') : request.body,
       save_as_case: true, case_name: `调试·${selected.value?.name || request.url}`,
       variables: JSON.parse(varsText.value || '{}'),
+      client_type: request.client_type || undefined,
     })
     ElMessage.success('已保存为测试用例（预期结果待人工确认）')
     await load()
@@ -167,6 +171,9 @@ onMounted(load)
             </el-select>
             <el-select v-model="request.environment_id" placeholder="环境（可选）" clearable style="width:180px" @change="applyEnv">
               <el-option v-for="e in environments" :key="e.id" :label="e.name" :value="e.id" />
+            </el-select>
+            <el-select v-model="request.client_type" placeholder="端型（可选）" clearable style="width:170px">
+              <el-option v-for="p in clientProfiles" :key="p.key" :label="p.name" :value="p.key" />
             </el-select>
             <el-input v-model="request.url" placeholder="https://host/path（支持双花括号变量占位）" style="flex:1" />
             <el-button type="primary" :loading="loading" @click="send">发送</el-button>

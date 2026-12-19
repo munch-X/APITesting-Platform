@@ -30,6 +30,9 @@ export const appApi = {
   create: (data: Params) => http.post('/applications', data),
   update: (id: number, data: Params) => http.put(`/applications/${id}`, data),
   remove: (id: number) => http.delete(`/applications/${id}`),
+  clientProfiles: () => http.get('/applications/client-profiles'),
+  clientSetup: (clientType: string, proxy?: string) =>
+    http.get(`/applications/client-profiles/${clientType}/setup`, { params: proxy ? { proxy } : {} }),
 }
 
 export const captureApi = {
@@ -86,7 +89,8 @@ export const caseApi = {
   update: (id: number, data: Params) => http.put(`/cases/${id}`, data),
   remove: (id: number) => http.delete(`/cases/${id}`),
   detail: (id: number) => http.get(`/cases/${id}`),
-  generate: (endpointId: number) => http.post('/cases/generate', null, { params: { endpoint_id: endpointId } }),
+  generate: (endpointId: number, clientType?: string) =>
+    http.post('/cases/generate', null, { params: { endpoint_id: endpointId, ...(clientType ? { client_type: clientType } : {}) } }),
   toggle: (id: number) => http.post(`/cases/${id}/toggle`),
   confirm: (id: number) => http.post(`/cases/${id}/confirm-expectation`),
 }
@@ -151,4 +155,6 @@ export const systemApi = {
   updateUser: (id: number, data: Params) => http.put(`/system/users/${id}`, data),
   removeUser: (id: number) => http.delete(`/system/users/${id}`),
   auditLogs: (params: Params) => http.get('/system/audit-logs', { params }),
+  logs: (params: Params) => http.get('/system/logs', { params }),
+  purgeLogs: (days: number) => http.delete('/system/logs', { params: { days } }),
 }

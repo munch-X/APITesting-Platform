@@ -1,5 +1,5 @@
 -- 由 backend/scripts/dump_schema.py 从 SQLAlchemy 元数据生成
--- 表数量: 19
+-- 表数量: 21
 
 CREATE TABLE audit_logs (
 	actor VARCHAR(64) NOT NULL, 
@@ -13,10 +13,10 @@ CREATE TABLE audit_logs (
 	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
 	CONSTRAINT pk_audit_logs PRIMARY KEY (id)
 );
-CREATE INDEX ix_audit_logs_actor ON audit_logs (actor);
-CREATE INDEX ix_audit_logs_resource_id ON audit_logs (resource_id);
 CREATE INDEX ix_audit_logs_created_at ON audit_logs (created_at);
 CREATE INDEX ix_audit_logs_action ON audit_logs (action);
+CREATE INDEX ix_audit_logs_actor ON audit_logs (actor);
+CREATE INDEX ix_audit_logs_resource_id ON audit_logs (resource_id);
 
 CREATE TABLE flow_attachments (
 	flow_id VARCHAR(64) NOT NULL, 
@@ -46,9 +46,33 @@ CREATE TABLE projects (
 	CONSTRAINT pk_projects PRIMARY KEY (id)
 );
 CREATE INDEX ix_projects_created_at ON projects (created_at);
+CREATE INDEX ix_projects_is_deleted ON projects (is_deleted);
 CREATE INDEX ix_projects_status ON projects (status);
 CREATE UNIQUE INDEX ix_projects_code ON projects (code);
-CREATE INDEX ix_projects_is_deleted ON projects (is_deleted);
+
+CREATE TABLE system_logs (
+	level VARCHAR(16) NOT NULL, 
+	logger VARCHAR(128) NOT NULL, 
+	message TEXT NOT NULL, 
+	context JSON NOT NULL, 
+	id INTEGER NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	CONSTRAINT pk_system_logs PRIMARY KEY (id)
+);
+CREATE INDEX ix_system_logs_level ON system_logs (level);
+CREATE INDEX ix_system_log_level_time ON system_logs (level, created_at);
+CREATE INDEX ix_system_log_logger ON system_logs (logger);
+CREATE INDEX ix_system_logs_created_at ON system_logs (created_at);
+
+CREATE TABLE system_settings (
+	"key" VARCHAR(64) NOT NULL, 
+	value JSON NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	CONSTRAINT pk_system_settings PRIMARY KEY ("key")
+);
+CREATE INDEX ix_system_settings_created_at ON system_settings (created_at);
 
 CREATE TABLE users (
 	username VARCHAR(64) NOT NULL, 
@@ -63,9 +87,9 @@ CREATE TABLE users (
 	is_deleted BOOLEAN NOT NULL, 
 	CONSTRAINT pk_users PRIMARY KEY (id)
 );
-CREATE INDEX ix_users_created_at ON users (created_at);
-CREATE INDEX ix_users_is_deleted ON users (is_deleted);
 CREATE INDEX ix_users_role ON users (role);
+CREATE INDEX ix_users_is_deleted ON users (is_deleted);
+CREATE INDEX ix_users_created_at ON users (created_at);
 CREATE UNIQUE INDEX ix_users_username ON users (username);
 
 CREATE TABLE variables (
@@ -83,9 +107,9 @@ CREATE TABLE variables (
 	CONSTRAINT uq_var_scope_ref_name UNIQUE (scope, ref_id, name)
 );
 CREATE INDEX ix_variables_created_at ON variables (created_at);
-CREATE INDEX ix_variables_ref_id ON variables (ref_id);
 CREATE INDEX ix_variables_is_deleted ON variables (is_deleted);
 CREATE INDEX ix_variables_scope ON variables (scope);
+CREATE INDEX ix_variables_ref_id ON variables (ref_id);
 
 CREATE TABLE api_endpoints (
 	fingerprint VARCHAR(255) NOT NULL, 
@@ -114,14 +138,14 @@ CREATE TABLE api_endpoints (
 	CONSTRAINT uq_api_endpoints_fingerprint UNIQUE (fingerprint), 
 	CONSTRAINT fk_api_endpoints_project_id_projects FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE SET NULL
 );
-CREATE UNIQUE INDEX ix_endpoint_fingerprint ON api_endpoints (fingerprint);
-CREATE INDEX ix_api_endpoints_importance ON api_endpoints (importance);
 CREATE INDEX ix_api_endpoints_is_deleted ON api_endpoints (is_deleted);
 CREATE INDEX ix_api_endpoints_project_id ON api_endpoints (project_id);
 CREATE INDEX ix_api_endpoints_host ON api_endpoints (host);
 CREATE INDEX ix_api_endpoints_created_at ON api_endpoints (created_at);
 CREATE INDEX ix_api_endpoints_method ON api_endpoints (method);
 CREATE INDEX ix_api_endpoints_category ON api_endpoints (category);
+CREATE UNIQUE INDEX ix_endpoint_fingerprint ON api_endpoints (fingerprint);
+CREATE INDEX ix_api_endpoints_importance ON api_endpoints (importance);
 
 CREATE TABLE applications (
 	project_id INTEGER NOT NULL, 
@@ -138,9 +162,9 @@ CREATE TABLE applications (
 	CONSTRAINT fk_applications_project_id_projects FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE CASCADE
 );
 CREATE INDEX ix_applications_is_deleted ON applications (is_deleted);
+CREATE INDEX ix_applications_app_type ON applications (app_type);
 CREATE INDEX ix_applications_created_at ON applications (created_at);
 CREATE INDEX ix_applications_project_id ON applications (project_id);
-CREATE INDEX ix_applications_app_type ON applications (app_type);
 
 CREATE TABLE business_scenarios (
 	project_id INTEGER, 
@@ -156,9 +180,9 @@ CREATE TABLE business_scenarios (
 	CONSTRAINT pk_business_scenarios PRIMARY KEY (id), 
 	CONSTRAINT fk_business_scenarios_project_id_projects FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE SET NULL
 );
+CREATE INDEX ix_business_scenarios_created_at ON business_scenarios (created_at);
 CREATE INDEX ix_business_scenarios_project_id ON business_scenarios (project_id);
 CREATE INDEX ix_business_scenarios_is_deleted ON business_scenarios (is_deleted);
-CREATE INDEX ix_business_scenarios_created_at ON business_scenarios (created_at);
 
 CREATE TABLE environments (
 	project_id INTEGER NOT NULL, 
@@ -199,9 +223,9 @@ CREATE TABLE api_parameters (
 	CONSTRAINT uq_param_endpoint_loc_name UNIQUE (endpoint_id, location, name), 
 	CONSTRAINT fk_api_parameters_endpoint_id_api_endpoints FOREIGN KEY(endpoint_id) REFERENCES api_endpoints (id) ON DELETE CASCADE
 );
-CREATE INDEX ix_api_parameters_is_deleted ON api_parameters (is_deleted);
 CREATE INDEX ix_api_parameters_created_at ON api_parameters (created_at);
 CREATE INDEX ix_api_parameters_endpoint_id ON api_parameters (endpoint_id);
+CREATE INDEX ix_api_parameters_is_deleted ON api_parameters (is_deleted);
 
 CREATE TABLE api_schemas (
 	endpoint_id INTEGER NOT NULL, 
@@ -217,10 +241,10 @@ CREATE TABLE api_schemas (
 	CONSTRAINT pk_api_schemas PRIMARY KEY (id), 
 	CONSTRAINT fk_api_schemas_endpoint_id_api_endpoints FOREIGN KEY(endpoint_id) REFERENCES api_endpoints (id) ON DELETE CASCADE
 );
+CREATE INDEX ix_api_schemas_source_flow_id ON api_schemas (source_flow_id);
+CREATE INDEX ix_api_schemas_is_deleted ON api_schemas (is_deleted);
 CREATE INDEX ix_api_schemas_endpoint_id ON api_schemas (endpoint_id);
 CREATE INDEX ix_api_schemas_created_at ON api_schemas (created_at);
-CREATE INDEX ix_api_schemas_is_deleted ON api_schemas (is_deleted);
-CREATE INDEX ix_api_schemas_source_flow_id ON api_schemas (source_flow_id);
 
 CREATE TABLE capture_sessions (
 	name VARCHAR(128) NOT NULL, 
@@ -244,13 +268,13 @@ CREATE TABLE capture_sessions (
 	CONSTRAINT fk_capture_sessions_project_id_projects FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE SET NULL, 
 	CONSTRAINT fk_capture_sessions_application_id_applications FOREIGN KEY(application_id) REFERENCES applications (id) ON DELETE SET NULL
 );
-CREATE INDEX ix_capture_sessions_created_at ON capture_sessions (created_at);
 CREATE INDEX ix_capture_sessions_project_id ON capture_sessions (project_id);
-CREATE INDEX ix_capture_sessions_application_id ON capture_sessions (application_id);
-CREATE INDEX ix_capture_sessions_is_deleted ON capture_sessions (is_deleted);
 CREATE INDEX ix_capture_sessions_capture_id ON capture_sessions (capture_id);
-CREATE INDEX ix_capture_sessions_status ON capture_sessions (status);
 CREATE INDEX ix_capture_status_created ON capture_sessions (status, created_at);
+CREATE INDEX ix_capture_sessions_status ON capture_sessions (status);
+CREATE INDEX ix_capture_sessions_created_at ON capture_sessions (created_at);
+CREATE INDEX ix_capture_sessions_is_deleted ON capture_sessions (is_deleted);
+CREATE INDEX ix_capture_sessions_application_id ON capture_sessions (application_id);
 
 CREATE TABLE scenario_steps (
 	scenario_id INTEGER NOT NULL, 
@@ -269,8 +293,8 @@ CREATE TABLE scenario_steps (
 	CONSTRAINT fk_scenario_steps_endpoint_id_api_endpoints FOREIGN KEY(endpoint_id) REFERENCES api_endpoints (id) ON DELETE SET NULL
 );
 CREATE INDEX ix_scenario_steps_is_deleted ON scenario_steps (is_deleted);
-CREATE INDEX ix_scenario_steps_created_at ON scenario_steps (created_at);
 CREATE INDEX ix_scenario_steps_scenario_id ON scenario_steps (scenario_id);
+CREATE INDEX ix_scenario_steps_created_at ON scenario_steps (created_at);
 
 CREATE TABLE test_cases (
 	case_no VARCHAR(64) NOT NULL, 
@@ -300,13 +324,13 @@ CREATE TABLE test_cases (
 	CONSTRAINT fk_test_cases_project_id_projects FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE SET NULL, 
 	CONSTRAINT fk_test_cases_endpoint_id_api_endpoints FOREIGN KEY(endpoint_id) REFERENCES api_endpoints (id) ON DELETE SET NULL
 );
-CREATE INDEX ix_test_cases_priority ON test_cases (priority);
-CREATE INDEX ix_test_cases_created_at ON test_cases (created_at);
-CREATE INDEX ix_test_cases_case_type ON test_cases (case_type);
 CREATE INDEX ix_test_cases_case_no ON test_cases (case_no);
+CREATE INDEX ix_test_cases_case_type ON test_cases (case_type);
 CREATE INDEX ix_test_cases_is_deleted ON test_cases (is_deleted);
+CREATE INDEX ix_test_cases_created_at ON test_cases (created_at);
 CREATE INDEX ix_test_cases_project_id ON test_cases (project_id);
 CREATE INDEX ix_test_cases_endpoint_id ON test_cases (endpoint_id);
+CREATE INDEX ix_test_cases_priority ON test_cases (priority);
 
 CREATE TABLE test_suites (
 	project_id INTEGER, 
@@ -324,9 +348,9 @@ CREATE TABLE test_suites (
 	CONSTRAINT fk_test_suites_project_id_projects FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE SET NULL, 
 	CONSTRAINT fk_test_suites_environment_id_environments FOREIGN KEY(environment_id) REFERENCES environments (id) ON DELETE SET NULL
 );
-CREATE INDEX ix_test_suites_is_deleted ON test_suites (is_deleted);
 CREATE INDEX ix_test_suites_created_at ON test_suites (created_at);
 CREATE INDEX ix_test_suites_project_id ON test_suites (project_id);
+CREATE INDEX ix_test_suites_is_deleted ON test_suites (is_deleted);
 
 CREATE TABLE http_flows (
 	flow_id VARCHAR(64) NOT NULL, 
@@ -365,23 +389,23 @@ CREATE TABLE http_flows (
 	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
 	is_deleted BOOLEAN NOT NULL, 
 	CONSTRAINT pk_http_flows PRIMARY KEY (id), 
-	CONSTRAINT uq_flow_capture_client UNIQUE (capture_id, client_id), 
 	CONSTRAINT fk_http_flows_session_id_capture_sessions FOREIGN KEY(session_id) REFERENCES capture_sessions (id) ON DELETE SET NULL, 
 	CONSTRAINT fk_http_flows_project_id_projects FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE SET NULL, 
 	CONSTRAINT fk_http_flows_application_id_applications FOREIGN KEY(application_id) REFERENCES applications (id) ON DELETE SET NULL, 
 	CONSTRAINT fk_http_flows_endpoint_id_api_endpoints FOREIGN KEY(endpoint_id) REFERENCES api_endpoints (id) ON DELETE SET NULL
 );
-CREATE INDEX ix_http_flows_project_id ON http_flows (project_id);
-CREATE INDEX ix_http_flows_response_status ON http_flows (response_status);
 CREATE INDEX ix_http_flows_method ON http_flows (method);
-CREATE INDEX ix_http_flows_started_at ON http_flows (started_at);
-CREATE INDEX ix_flow_project_time ON http_flows (project_id, created_at);
-CREATE INDEX ix_flow_endpoint ON http_flows (endpoint_id);
-CREATE INDEX ix_http_flows_is_deleted ON http_flows (is_deleted);
-CREATE INDEX ix_http_flows_host ON http_flows (host);
-CREATE UNIQUE INDEX ix_http_flows_flow_id ON http_flows (flow_id);
-CREATE INDEX ix_http_flows_created_at ON http_flows (created_at);
 CREATE INDEX ix_http_flows_capture_id ON http_flows (capture_id);
+CREATE INDEX ix_flow_project_time ON http_flows (project_id, created_at);
+CREATE INDEX ix_http_flows_is_deleted ON http_flows (is_deleted);
+CREATE INDEX ix_flow_endpoint ON http_flows (endpoint_id);
+CREATE INDEX ix_http_flows_host ON http_flows (host);
+CREATE INDEX ix_http_flows_response_status ON http_flows (response_status);
+CREATE INDEX ix_http_flows_created_at ON http_flows (created_at);
+CREATE INDEX ix_http_flows_started_at ON http_flows (started_at);
+CREATE INDEX ix_flow_capture_flow ON http_flows (capture_id, flow_id);
+CREATE UNIQUE INDEX ix_http_flows_flow_id ON http_flows (flow_id);
+CREATE INDEX ix_http_flows_project_id ON http_flows (project_id);
 
 CREATE TABLE test_executions (
 	execution_no VARCHAR(64) NOT NULL, 
@@ -410,11 +434,11 @@ CREATE TABLE test_executions (
 	CONSTRAINT fk_test_executions_environment_id_environments FOREIGN KEY(environment_id) REFERENCES environments (id) ON DELETE SET NULL, 
 	CONSTRAINT fk_test_executions_suite_id_test_suites FOREIGN KEY(suite_id) REFERENCES test_suites (id) ON DELETE SET NULL
 );
-CREATE INDEX ix_test_executions_is_deleted ON test_executions (is_deleted);
-CREATE INDEX ix_test_executions_project_id ON test_executions (project_id);
-CREATE INDEX ix_test_executions_started_at ON test_executions (started_at);
 CREATE INDEX ix_test_executions_status ON test_executions (status);
+CREATE INDEX ix_test_executions_started_at ON test_executions (started_at);
 CREATE INDEX ix_test_executions_created_at ON test_executions (created_at);
+CREATE INDEX ix_test_executions_project_id ON test_executions (project_id);
+CREATE INDEX ix_test_executions_is_deleted ON test_executions (is_deleted);
 CREATE UNIQUE INDEX ix_test_executions_execution_no ON test_executions (execution_no);
 
 CREATE TABLE execution_logs (
@@ -430,9 +454,9 @@ CREATE TABLE execution_logs (
 	CONSTRAINT pk_execution_logs PRIMARY KEY (id), 
 	CONSTRAINT fk_execution_logs_execution_id_test_executions FOREIGN KEY(execution_id) REFERENCES test_executions (id) ON DELETE CASCADE
 );
+CREATE INDEX ix_execution_logs_created_at ON execution_logs (created_at);
 CREATE INDEX ix_execution_logs_execution_id ON execution_logs (execution_id);
 CREATE INDEX ix_execution_logs_is_deleted ON execution_logs (is_deleted);
-CREATE INDEX ix_execution_logs_created_at ON execution_logs (created_at);
 
 CREATE TABLE execution_results (
 	execution_id INTEGER NOT NULL, 

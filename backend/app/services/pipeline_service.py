@@ -633,11 +633,11 @@ def overview(db: Session) -> dict[str, Any]:
     """链路现状：项目 / 环境 / 接口资产 / 用例 / 场景 / 最近执行。"""
     project = (
         db.query(Project)
-        .filter(Project.code == "BZS_CHAIN", Project.is_deleted.is_(False))
+        .filter(Project.code == CHAIN_PROJECT_CODE, Project.is_deleted.is_(False))
         .first()
     )
     if project is None:
-        # 链路可能复用了已有抓包资产所在项目（如「必赞商户后台录制」）
+        # 链路可能复用了已有抓包资产所在项目（按当前目标站点域名匹配）
         recorded = (
             db.query(ApiEndpoint)
             .filter(ApiEndpoint.host == BZ_HOST, ApiEndpoint.project_id.isnot(None),

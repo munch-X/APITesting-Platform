@@ -1,23 +1,25 @@
 # 部署手册
 
+> 面向操作的完整安装步骤、验证命令与排障清单见 [安装操作手册](installation-guide.md)；本文保留部署架构与历史验收细节。
+
 ## 1. 本地开发部署（已验证）
 
 推荐一键启动（PostgreSQL + 后端 + 前端，均绑定 `0.0.0.0`）：
 
 ```bash
-./scripts/dev-start.sh     # 端口 15432 / 18000 / 5173
-./scripts/dev-status.sh    # 探活：端口、HTTP、登录、PG
-./scripts/dev-stop.sh      # 停止
+./deploy/scripts/dev-start.sh     # 端口 15432 / 18000 / 5173
+./deploy/scripts/dev-status.sh    # 探活：端口、HTTP、登录、PG
+./deploy/scripts/dev-stop.sh      # 停止
 ```
 
-端口不写死：`BACKEND_PORT` / `FRONTEND_PORT` 可用环境变量或 `.env` 覆盖（如 `BACKEND_PORT=18080 FRONTEND_PORT=5273 ./scripts/dev-start.sh`），Vite 读取 `VITE_DEV_PORT`/`FRONTEND_PORT` 并带 `strictPort`（被占用直接报错，不会悄悄换端口）。
+端口不写死：`BACKEND_PORT` / `FRONTEND_PORT` 可用环境变量或 `.env` 覆盖（如 `BACKEND_PORT=18080 FRONTEND_PORT=5273 ./deploy/scripts/dev-start.sh`），Vite 读取 `VITE_DEV_PORT`/`FRONTEND_PORT` 并带 `strictPort`（被占用直接报错，不会悄悄换端口）。
 
 手工分步启动（等价路径）：
 
 ```bash
 # 1) Python 环境
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pip install -r deploy/requirements.txt
 cp .env.example .env
 
 # 2) 后端（默认 18000；本机 8000 已被其它服务占用）
@@ -70,11 +72,11 @@ psql -h 127.0.0.1 -p 15432 -U postgres -d postgres -c "CREATE DATABASE mitm_plat
 # 迁移 + 启动后端
 cd backend
 export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:15432/mitm_platform
-../.venv/bin/alembic upgrade head
+../.venv/bin/python -m alembic upgrade head
 ../.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 18000
 ```
 
-验收结果：`alembic current → 0001_initial (head)`；20 张表（19 业务 + `alembic_version`）；`QueuePool size=10 max_overflow=20`；`TEST_DATABASE_URL` 指向该库时 24 项测试全部通过；经前端 Vite 代理完成项目 / 环境 / 应用端（web/android/ios/miniapp/h5）CRUD 冒烟。
+验收结果：`alembic current → 0004_system_logs (head)`；22 张表（21 业务 + `alembic_version`，含 `system_settings` 与 `system_logs`）；`QueuePool size=10 max_overflow=20`；`TEST_DATABASE_URL` 指向该库时 50 项测试全部通过；经前端 Vite 代理完成项目 / 环境 / 应用端（web/android/ios/miniapp/h5）CRUD 冒烟。
 
 ## 1.2 tar.gz 单端口部署（推荐；目标机无需 Node）
 
@@ -83,24 +85,27 @@ export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:15432/mitm_platform
 ### 打包（开发机 / CI，有 Node 环境）
 
 ```bash
-./scripts/build-package.sh
-# 产物：release/apiforge-<YYYYMMDDHHMM>.tar.gz 与同名 .sha256
-# （release/ 已被 .gitignore 忽略；同名未压缩目录可留作核对）
+./deploy/scripts/build-package.sh
+# 版本号读自 backend/VERSION.txt（当前 v1.0.0）
+# 产物：deploy/release/APITesting-Platform v1.0.0.tar.gz（文件名含空格）+ 同名 .sha256 + deploy/release/SHA256SUMS.txt
+# （deploy/release/ 已被 .gitignore 忽略；同名解压目录 apitesting-platform-v1.0.0 可留作核对）
 ```
 
-包内结构：`backend/`（不含 tests 与运行数据）、`frontend/dist/`、`mitm_addon/`、`scripts/{install,serve,start-server,stop-server}.sh`、`docs/`、`README.md`、`.env.example`、`requirements.txt`。
+包内结构：`backend/`（不含 tests 与运行数据）、`frontend/dist/`、`mitm_addon/`、`scripts/{install,serve,start-server,stop-server}.sh`、`deploy/requirements.txt`、`docs/`、`README.md`、`README.txt`、`.env.example`。白名单打包，绝不含 `data/`、数据库、日志、密钥、`.env` 与内部过程文档。
 
 ### 安装与启动（目标机，Python 3.12+）
 
 ```bash
-tar -xzf apiforge-202612171600.tar.gz
-cd apiforge-202612171600
+# 文件名含空格，tar 与 cd 都要加引号；解压目录为连字符形式
+tar -xzf "APITesting-Platform v1.0.0.tar.gz"
+cd apitesting-platform-v1.0.0
+shasum -a 256 -c "APITesting-Platform v1.0.0.tar.gz.sha256"   # 可选校验
 ./scripts/install.sh --port 8080
 ```
 
 `install.sh` 依次完成：
 1. 首次运行时由 `.env.example` 生成 `.env`；带 `--port` 时写回 `APP_PORT`；
-2. 创建 `.venv` 并安装 `requirements.txt`；
+2. 创建 `.venv` 并安装 `deploy/requirements.txt`；
 3. `alembic upgrade head` 迁移数据库（默认 SQLite，开箱即用；生产请改 `.env` 的 `DATABASE_URL` 为 PostgreSQL 连接串）；
 4. 调用 `scripts/start-server.sh` 后台启动，并等待 `/health` 返回 200 后打印访问地址。
 
@@ -116,9 +121,9 @@ cd apiforge-202612171600
 | 只安装不启动 / 跳过依赖或迁移 | `./scripts/install.sh --no-start` / `--no-deps` / `--skip-migrate` |
 
 - 端口优先级：命令行 `--port` > 环境变量 `APP_PORT` > `.env` 的 `APP_PORT` > `8080`。
-- 启动脚本会输出本机与全部网卡访问地址；进程 PID 在 `data/pids/server.pid`，日志在 `logs/server.log`。
+- 启动脚本会输出本机与全部网卡访问地址；进程 PID 在 `data/pids/server.pid`。平台运行日志默认写入数据库（系统管理 → 运行日志）；启动阶段的控制台输出在 `data/server.log`，仅在数据库尚未就绪时用于排障。
 - 验证：`curl http://127.0.0.1:9090/health`、浏览器打开 `http://<服务器IP>:9090/`（`/dashboard` 刷新直接进入，不会 404）。
-- systemd 示例：`ExecStart=/opt/apiforge/scripts/serve.sh --port 9090`，`WorkingDirectory=/opt/apiforge`。
+- systemd 示例：`ExecStart=/opt/apitesting-platform/scripts/serve.sh --port 9090`，`WorkingDirectory=/opt/apitesting-platform`。
 
 ## 2. 生产部署（Docker Compose）
 
@@ -133,7 +138,7 @@ docker compose logs -f backend
 
 - 后端启动命令会先执行 `alembic upgrade head` 再启动 uvicorn。
 - 前端 Nginx 将 `/api` 与 `/health` 代理到 `backend:8000`。
-- 数据卷：PostgreSQL `pgdata`、宿主机 `./data` 与 `./logs` 映射到后端（Redis 异步队列未接入，故不部署未使用的服务）。
+- 数据卷：PostgreSQL `pgdata`、宿主机 `./data` 映射到后端（平台日志默认存数据库，不再挂载 `./logs`；Redis 异步队列未接入，故不部署未使用的服务）。
 - 端口可改（`.env`）：`APP_PORT`（前端对外，默认 8080）、`BACKEND_PORT`（后端对外，默认 8000）、`POSTGRES_PORT`（数据库对外，默认 5432）。
 
 ### 环境变量说明（关键项）
@@ -147,6 +152,10 @@ docker compose logs -f backend
 | `DB_POOL_TIMEOUT` | 获取连接等待秒数（默认 30） |
 | `DB_CONNECT_TIMEOUT` | libpq 建连超时秒数（默认 10，迁移同样生效） |
 | `TEST_DATABASE_URL` | 可选：让 pytest 全套用例跑在指定数据库上（如 PostgreSQL） |
+| `LOG_TO_DB` | 运行日志写入数据库，在「系统管理 → 运行日志」查看（默认 true） |
+| `LOG_TO_FILE` | 是否额外落盘 `LOG_DIR/platform.log`（默认 false，不生成 `logs/` 目录） |
+| `LOG_DIR` | 文件日志目录（默认 `./logs`，仅 `LOG_TO_FILE=true` 时创建） |
+| `LOG_RETENTION_DAYS` | 运行日志保留天数（默认 7，启动时自动清理超期记录） |
 | `SECRET_KEY` | JWT 签名密钥，生产必须更换 |
 | `DEFAULT_ADMIN_PASSWORD` | 首次启动创建的管理员密码 |
 | `CAPTURE_API_TOKEN` | 采集插件上报令牌，需与采集机环境变量一致 |
@@ -194,7 +203,7 @@ docker compose up -d --build
 
 | 现象 | 排查 |
 |---|---|
-| 采集不到流量 | 检查代理设置、CA 证书、域名白名单和静态资源过滤；看后端 `/logs/capture_*.log` |
+| 采集不到流量 | 检查代理设置、CA 证书、域名白名单和静态资源过滤；看采集进程输出 `data/logs/capture_*.log`，平台运行日志看「系统管理 → 运行日志」 |
 | 上报 401 | 采集机与后端的 `CAPTURE_API_TOKEN` 不一致 |
 | 查询无数据 | 确认项目/环境筛选条件；默认分页从第 1 页开始 |
 | 调试被 403 | 目标地址被 SSRF 策略拦截，配置 `ALLOWED_TARGET_HOSTS` |

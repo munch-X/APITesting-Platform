@@ -15,6 +15,7 @@ from app.db.base import get_db
 from app.db.models import Application, Project, User
 from app.repositories.base import CRUDBase
 from app.schemas.common import ORMModel
+from app.services import client_profiles as client_profile_service
 
 router = APIRouter(prefix="/applications", tags=["应用端管理"])
 repo = CRUDBase[Application, "ApplicationIn", "ApplicationUpdate"](Application)
@@ -80,6 +81,18 @@ def create_application(
         raise ConflictError("该项目下应用端名称已存在")
     obj = repo.create(db, payload.to_orm())
     return ok(ApplicationOut.model_validate(obj).model_dump())
+
+
+@router.get("/client-profiles")
+def client_profiles(_: User = Depends(get_current_user)):
+    """返回各端（Web/Android/iOS/小程序/H5）的默认请求头与接入指引，供前端复用。"""
+    return ok({"client_types": list(APP_TYPES), "profiles": client_profile_service.catalog()})
+
+
+@router.get("/client-profiles/{client_type}/setup")
+def client_setup_guide(client_type: str, proxy: str = "", _: User = Depends(get_current_user)):
+    """按端型返回代理配置、CA 证书与注意事项的完整步骤。"""
+    return ok(client_profile_service.setup_guide(client_type, proxy))
 
 
 @router.get("/{app_id}")

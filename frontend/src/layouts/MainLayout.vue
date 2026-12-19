@@ -13,6 +13,7 @@ const collapsed = ref(false)
 const menus = {
   resource: [
     { path: '/projects', title: '项目管理', icon: 'Folder' },
+    { path: '/applications', title: '应用端管理', icon: 'Iphone' },
     { path: '/environments', title: '环境管理', icon: 'Setting' },
     { path: '/capture', title: '流量录制', icon: 'VideoCamera' },
     { path: '/flows', title: '流量管理', icon: 'Connection' },
@@ -54,7 +55,7 @@ async function logout() {
   <el-container class="shell">
     <el-aside :width="collapsed ? '64px' : '220px'" class="aside">
       <div class="brand" :class="{ mini: collapsed }">
-        <div class="brand-mark">{{ ui.branding.brand_logo_text || 'AF' }}</div>
+        <div class="brand-mark">{{ ui.branding.brand_logo_text || 'ATP' }}</div>
         <div v-if="!collapsed" class="brand-text">
           <strong>{{ ui.branding.brand_title }}</strong>
           <span v-if="ui.branding.brand_subtitle">{{ ui.branding.brand_subtitle }}</span>

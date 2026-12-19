@@ -14,11 +14,19 @@ class Settings(BaseSettings):
     )
 
     # 产品名只作默认值，运行期可在「系统管理 → 界面配置」修改，页面不写死
-    APP_NAME: str = "APIForge 接口自动化测试平台"
+    APP_NAME: str = "APITesting-Platform"
     ENV: str = "local"
     DEBUG: bool = True
     SECRET_KEY: str = "dev-only-secret-change-me"
     LOG_LEVEL: str = "INFO"
+    # 运行日志默认写数据库，在「系统管理 → 运行日志」查看，不再默认生成 logs/ 目录；
+    # 需要落盘排障时显式开启 LOG_TO_FILE=true，文件写到 LOG_DIR/platform.log。
+    LOG_TO_DB: bool = True
+    LOG_TO_FILE: bool = False
+    LOG_DIR: str = "./logs"
+    LOG_DB_QUEUE_SIZE: int = 5000
+    LOG_DB_BATCH_SIZE: int = 50
+    LOG_RETENTION_DAYS: int = 7
 
     DATABASE_URL: str = "sqlite:///./data/platform.db"
     # PostgreSQL 连接池（QueuePool）参数，仅对服务端数据库生效
@@ -53,24 +61,25 @@ class Settings(BaseSettings):
     CAPTURE_API_BASE: str = ""
     CAPTURE_API_TOKEN: str = "change-me-capture-token"
 
-    # 一键链路测试的目标站点与凭据：换产品只需改环境变量/.env，不改代码
-    BZ_BASE_URL: str = "https://bzs.197.com"
+    # 一键链路测试的目标站点与凭据：默认均为示例值，换产品只需改环境变量/.env，不改代码。
+    # 真实站点请写在本地 .env（已 gitignore、不随包分发），不要提交或打包。
+    BZ_BASE_URL: str = "https://api.example.com"
     BZ_USER: str = ""
     BZ_PASSWORD: str = ""
-    PIPELINE_TARGET_NAME: str = "目标站点"
-    PIPELINE_LOGIN_PATH: str = "/web-smp/user/login/in"
-    PIPELINE_BIZ_PATH: str = "/web-smp/user/getAccountInfo"
+    PIPELINE_TARGET_NAME: str = "示例站点"
+    PIPELINE_LOGIN_PATH: str = "/api/v1/login"
+    PIPELINE_BIZ_PATH: str = "/api/v1/account"
     # 业务必带头，格式 "k=v,k=v"；空表示不注入
-    PIPELINE_BIZ_HEADERS: str = "clienttype=1,orgtype=1,source=2"
+    PIPELINE_BIZ_HEADERS: str = "clienttype=1,source=2"
     PIPELINE_TOKEN_PATH: str = "$.data.token"
-    # 以下为链路自动维护的资产标识，默认值沿用既有数据以保证幂等；换产品时可在 .env 覆盖
-    PIPELINE_CAPTURE_ID: str = "chain-bzs-login"
-    PIPELINE_PROJECT_CODE: str = "BZS_CHAIN"
+    # 以下为链路自动维护的资产标识，默认均为示例值；换产品时可在 .env 覆盖
+    PIPELINE_CAPTURE_ID: str = "chain-example-login"
+    PIPELINE_PROJECT_CODE: str = "EXAMPLE_CHAIN"
     PIPELINE_PROJECT_NAME: str = "链路测试项目"
-    PIPELINE_ENV_NAME: str = "bzs.197.com 生产"
+    PIPELINE_ENV_NAME: str = "示例环境"
     PIPELINE_SESSION_NAME: str = "登录链路·主动采集"
-    PIPELINE_SCENARIO_NAME: str = "必赞商户·登录到业务接口链路"
-    PIPELINE_SUITE_NAME: str = "必赞商户·登录链路回归"
+    PIPELINE_SCENARIO_NAME: str = "示例站点·登录到业务接口链路"
+    PIPELINE_SUITE_NAME: str = "示例站点·登录链路回归"
 
     AI_ENABLED: bool = False
     AI_PROVIDER: str = "openai_compatible"

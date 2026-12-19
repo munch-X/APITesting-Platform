@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # 一键启动本地开发环境：PostgreSQL 16 + FastAPI 后端 + Vue3 前端
-# 用法：./scripts/dev-start.sh        （可重复执行，已启动的服务不会重复拉起）
+# 用法：./deploy/scripts/dev-start.sh        （可重复执行，已启动的服务不会重复拉起）
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -d "$SCRIPT_DIR/../../backend" ]; then ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+else ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"; fi
 cd "$ROOT"
 
 # 可选本地配置（BZ_USER / BZ_PASSWORD / ALLOWED_TARGET_HOSTS 等），不提交到代码库
@@ -21,7 +23,8 @@ BACKEND_PORT="${BACKEND_PORT:-18000}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 DB_URL="postgresql+psycopg://postgres@127.0.0.1:${PG_PORT}/mitm_platform"
 PID_DIR="$ROOT/data/pids"
-LOG_DIR="$ROOT/logs"
+# 平台日志默认落库；这里只保存各进程启动阶段的控制台输出，统一放 data/dev/ 下
+LOG_DIR="$ROOT/data/dev"
 mkdir -p "$PID_DIR" "$LOG_DIR"
 
 port_listening() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
@@ -40,7 +43,7 @@ if [ ! -x "$PG_BIN/pg_isready" ]; then
   echo "未找到本地 PostgreSQL 二进制：$PG_BIN" >&2
   echo "请任选其一：" >&2
   echo "  a) brew install postgresql@16 后设置 PG_BIN=/opt/homebrew/opt/postgresql@16/bin" >&2
-  echo "  b) 使用 Docker：docker compose up -d --build（见 docs/deployment.md）" >&2
+  echo "  b) 使用 Docker：docker compose -f deploy/docker-compose.yml up -d --build（见 deploy/docs/deployment.md）" >&2
   exit 1
 fi
 if "$PG_BIN/pg_isready" -h 127.0.0.1 -p "$PG_PORT" -U postgres >/dev/null 2>&1; then
@@ -69,13 +72,14 @@ else
 fi
 
 echo "=== 3/5 Alembic 迁移 ==="
-( cd "$ROOT/backend" && DATABASE_URL="$DB_URL" "$ROOT/.venv/bin/alembic" upgrade head 2>&1 | tail -3 )
+( cd "$ROOT/backend" && DATABASE_URL="$DB_URL" "$ROOT/.venv/bin/python" -m alembic upgrade head 2>&1 | tail -3 )
 
 echo "=== 4/5 后端 FastAPI (端口 $BACKEND_PORT) ==="
 if port_listening "$BACKEND_PORT"; then
   echo "  [OK] 已在运行，跳过"
 else
-  ( cd "$ROOT/backend" && DATABASE_URL="$DB_URL" "$ROOT/.venv/bin/python" -m uvicorn \
+  # exec 让 shell 直接替换为服务进程，保证 PID 文件记录的是真实监听进程，dev-stop.sh 才能停干净
+  ( cd "$ROOT/backend" && exec env DATABASE_URL="$DB_URL" "$ROOT/.venv/bin/python" -m uvicorn \
       app.main:app --host 0.0.0.0 --port "$BACKEND_PORT" >> "$LOG_DIR/backend.log" 2>&1 ) &
   echo $! > "$PID_DIR/backend.pid"
   wait_port "$BACKEND_PORT" backend
@@ -98,7 +102,7 @@ else
     [ -n "$stale_pid" ] && kill "$stale_pid" 2>/dev/null || true
     for i in $(seq 1 10); do port_listening "$FRONTEND_PORT" || break; sleep 1; done
   fi
-  ( cd "$ROOT/frontend" && VITE_DEV_PORT="$FRONTEND_PORT" \
+  ( cd "$ROOT/frontend" && exec env VITE_DEV_PORT="$FRONTEND_PORT" \
       ./node_modules/.bin/vite --host 0.0.0.0 --port "$FRONTEND_PORT" \
       >> "$LOG_DIR/frontend.log" 2>&1 ) &
   echo $! > "$PID_DIR/frontend.pid"
@@ -121,8 +125,8 @@ else
 fi
 echo "  后端文档   http://127.0.0.1:$BACKEND_PORT/docs"
 echo "  健康检查   http://127.0.0.1:$BACKEND_PORT/health"
-echo "  改端口     BACKEND_PORT=18080 FRONTEND_PORT=5273 ./scripts/dev-start.sh（先 ./scripts/dev-stop.sh）"
+echo "  改端口     BACKEND_PORT=18080 FRONTEND_PORT=5273 ./deploy/scripts/dev-start.sh（先 ./deploy/scripts/dev-stop.sh）"
 echo "  登录账号   ${DEFAULT_ADMIN_USERNAME:-admin}（密码见 .env / 环境变量，不在此打印）"
-echo "  停止服务   ./scripts/dev-stop.sh"
-echo "  查看状态   ./scripts/dev-status.sh"
+echo "  停止服务   ./deploy/scripts/dev-stop.sh"
+echo "  查看状态   ./deploy/scripts/dev-status.sh"
 echo "========================================="

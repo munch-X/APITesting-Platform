@@ -15,7 +15,7 @@ function localHosts(): string[] {
   return [...new Set(hosts)]
 }
 
-// 端口不写死：默认 5173，可通过 VITE_DEV_PORT / FRONTEND_PORT 覆盖（如 ./scripts/dev-start.sh 传 FRONTEND_PORT=5273）
+// 端口不写死：默认 5173，可通过 VITE_DEV_PORT / FRONTEND_PORT 覆盖（如 ./deploy/scripts/dev-start.sh 传 FRONTEND_PORT=5273）
 const devPort = Number(process.env.VITE_DEV_PORT || process.env.FRONTEND_PORT || 5173)
 
 export default defineConfig({

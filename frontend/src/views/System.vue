@@ -12,7 +12,7 @@ const route = useRoute()
 const router = useRouter()
 const isAdmin = computed(() => user.profile?.role === 'admin')
 
-const TABS = ['runtime', 'users', 'audit', 'branding', 'about'] as const
+const TABS = ['runtime', 'logs', 'users', 'audit', 'branding', 'about'] as const
 const tab = ref<string>((route.query.tab as string) || 'runtime')
 if (!TABS.includes(tab.value as any)) tab.value = 'runtime'
 watch(tab, (value) => router.replace({ path: '/system', query: { tab: value } }))
@@ -23,12 +23,15 @@ watch(() => route.query.tab, (value) => {
 
 const users = ref<any[]>([])
 const audit = ref<any[]>([])
+const logs = ref<any[]>([])
 const config = ref<any>({})
 const about = ref<any>({})
 const totalUsers = ref(0)
 const totalAudit = ref(0)
+const totalLogs = ref(0)
 const userQuery = reactive<any>({ page: 1, page_size: 20, keyword: '' })
 const auditQuery = reactive<any>({ page: 1, page_size: 20, action: '' })
+const logQuery = reactive<any>({ page: 1, page_size: 20, level: '', logger: '', keyword: '' })
 const dialog = ref(false)
 const editing = ref<number | null>(null)
 const form = reactive<any>({ username: '', password: '', display_name: '', role: 'viewer', is_active: true })
@@ -59,13 +62,14 @@ async function load() {
   if (!user.profile?.role) await user.loadProfile()
   const admin = user.profile?.role === 'admin'
   const tasks: Promise<any>[] = [systemApi.config(), systemApi.about()]
-  if (admin) tasks.push(systemApi.users(userQuery), systemApi.auditLogs(auditQuery))
+  if (admin) tasks.push(systemApi.users(userQuery), systemApi.auditLogs(auditQuery), systemApi.logs(logQuery))
   const results = await Promise.all(tasks)
   config.value = results[0] || {}
   about.value = results[1] || {}
   if (admin) {
     users.value = results[2].items; totalUsers.value = results[2].total
     audit.value = results[3].items; totalAudit.value = results[3].total
+    logs.value = results[4].items; totalLogs.value = results[4].total
   }
   if (!ui.loaded) await ui.loadBranding()
   syncBrandForm()
@@ -79,6 +83,13 @@ async function save() {
   ElMessage.success('已保存'); dialog.value = false; load()
 }
 async function remove(row: any) { await ElMessageBox.confirm(`删除用户「${row.username}」？`, '警告', { type: 'warning' }); await systemApi.removeUser(row.id); load() }
+async function purgeLogs() {
+  const days = Number(config.value.log_retention_days || 7)
+  await ElMessageBox.confirm(`清理 ${days} 天前的运行日志？该操作不可恢复。`, '警告', { type: 'warning' })
+  await systemApi.purgeLogs(days)
+  ElMessage.success('已清理过期运行日志')
+  load()
+}
 async function saveBranding() {
   savingBranding.value = true
   try {
@@ -94,7 +105,7 @@ onMounted(load)
 <template>
   <div class="page">
     <div class="page-header">
-      <div><h1 class="page-title">系统管理</h1><div class="page-desc">运行配置、用户与角色、审计日志、界面配置与关于</div></div>
+      <div><h1 class="page-title">系统管理</h1><div class="page-desc">运行配置、运行日志、用户与角色、审计日志、界面配置与关于</div></div>
     </div>
 
     <el-tabs v-model="tab" type="border-card">
@@ -103,6 +114,9 @@ onMounted(load)
           <el-descriptions-item label="平台名称">{{ config.app_name }}</el-descriptions-item>
           <el-descriptions-item label="运行环境">{{ config.env }}</el-descriptions-item>
           <el-descriptions-item label="日志级别">{{ config.log_level }}</el-descriptions-item>
+          <el-descriptions-item label="日志存储">{{ config.log_to_db ? '数据库（运行日志页签）' : '仅控制台' }}</el-descriptions-item>
+          <el-descriptions-item label="文件日志">{{ config.log_to_file ? '已开启 · ' + config.log_dir : '未开启（默认不生成 logs 目录）' }}</el-descriptions-item>
+          <el-descriptions-item label="日志保留">{{ config.log_retention_days || '-' }} 天</el-descriptions-item>
           <el-descriptions-item label="数据库">{{ config.database_dialect }}</el-descriptions-item>
           <el-descriptions-item label="连接池 / 溢出">{{ config.db_pool_size }} / {{ config.db_max_overflow }}</el-descriptions-item>
           <el-descriptions-item label="Body 上限">{{ config.max_body_size }} bytes</el-descriptions-item>
@@ -123,6 +137,32 @@ onMounted(load)
           <el-descriptions-item label="凭据">{{ config.pipeline_target.credential_configured ? '已由环境变量注入' : '未配置（可在链路测试页临时填写）' }}</el-descriptions-item>
         </el-descriptions>
         <el-alert class="mt-16" type="info" :closable="false" title="运行配置来自环境变量 / .env，只读展示；敏感凭据永不回显" />
+      </el-tab-pane>
+
+      <el-tab-pane name="logs" label="运行日志">
+        <div v-if="!isAdmin"><el-alert type="info" :closable="false" title="运行日志仅管理员可见" /></div>
+        <template v-else>
+          <div class="toolbar">
+            <el-select v-model="logQuery.level" placeholder="全部级别" clearable style="width:130px" @change="load">
+              <el-option v-for="l in ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL']" :key="l" :label="l" :value="l" />
+            </el-select>
+            <el-input v-model="logQuery.logger" placeholder="按来源筛选" clearable style="width:180px" @keyup.enter="load" />
+            <el-input v-model="logQuery.keyword" placeholder="按内容搜索" clearable style="width:220px" @keyup.enter="load" />
+            <el-button type="primary" @click="load">查询</el-button>
+            <el-button @click="purgeLogs">清理过期日志</el-button>
+            <span class="muted" style="font-size:12px">运行日志默认写入数据库，不再生成 logs 目录</span>
+          </div>
+          <el-table :data="logs" size="small">
+            <el-table-column prop="id" label="ID" width="80" />
+            <el-table-column prop="created_at" label="时间" width="180" :formatter="$fmtCell" />
+            <el-table-column prop="level" label="级别" width="95">
+              <template #default="{ row }"><el-tag size="small" :type="row.level === 'ERROR' || row.level === 'CRITICAL' ? 'danger' : row.level === 'WARNING' ? 'warning' : 'info'">{{ row.level }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="logger" label="来源" width="180" />
+            <el-table-column prop="message" label="内容" min-width="360" show-overflow-tooltip />
+          </el-table>
+          <el-pagination v-model:current-page="logQuery.page" :page-size="logQuery.page_size" :total="totalLogs" layout="total, prev, pager, next" style="margin-top:12px;justify-content:flex-end" @current-change="load" />
+        </template>
       </el-tab-pane>
 
       <el-tab-pane name="users" label="用户管理">

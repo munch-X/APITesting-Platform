@@ -351,6 +351,19 @@ class AuditLog(Base, PKMixin, TimestampMixin):
     ip: Mapped[str] = mapped_column(String(64), default="", nullable=False)
 
 
+class SystemLog(Base, PKMixin, TimestampMixin):
+    """运行日志：默认落库，替代 logs/ 目录下的平台日志文件。只追加、不软删，按保留期清理。"""
+    __tablename__ = "system_logs"
+    __table_args__ = (
+        Index("ix_system_log_level_time", "level", "created_at"),
+        Index("ix_system_log_logger", "logger"),
+    )
+    level: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    logger: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    context: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+
+
 class SystemSetting(Base, TimestampMixin):
     """系统级可写配置（界面文案、演示账号等），避免把产品信息写死在前端。"""
     __tablename__ = "system_settings"

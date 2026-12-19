@@ -5,7 +5,9 @@
 #                          [--no-deps] [--skip-migrate] [--no-start]
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -d "$SCRIPT_DIR/../../backend" ]; then ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+else ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"; fi
 cd "$ROOT"
 
 PORT_ARG=""
@@ -66,7 +68,7 @@ else
     echo "  [OK] 已创建虚拟环境 .venv"
   fi
   "$ROOT/.venv/bin/python" -m pip install -q --upgrade pip
-  "$ROOT/.venv/bin/python" -m pip install -q -r "$ROOT/requirements.txt"
+  "$ROOT/.venv/bin/python" -m pip install -q -r "$ROOT/deploy/requirements.txt"
   echo "  [OK] 依赖安装完成"
 fi
 
@@ -100,4 +102,4 @@ if [ "$NO_START" = "1" ]; then
   exit 0
 fi
 
-exec "$ROOT/scripts/start-server.sh" --port "$APP_PORT" --host "$APP_HOST"
+exec "$SCRIPT_DIR/start-server.sh" --port "$APP_PORT" --host "$APP_HOST"

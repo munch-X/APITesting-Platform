@@ -4,7 +4,9 @@
 # 端口优先级：--port > 环境变量 APP_PORT > .env 的 APP_PORT > 8080
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -d "$SCRIPT_DIR/../../backend" ]; then ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+else ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"; fi
 
 if [ -f "$ROOT/.env" ]; then
   set -a

@@ -11,6 +11,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: 'dashboard', name: '工作台', component: () => import('@/views/Dashboard.vue'), meta: { title: '工作台', icon: 'DataBoard' } },
       { path: 'projects', name: '项目管理', component: () => import('@/views/Projects.vue'), meta: { title: '项目管理', icon: 'Folder' } },
+      { path: 'applications', name: '应用端管理', component: () => import('@/views/Applications.vue'), meta: { title: '应用端管理', icon: 'Iphone' } },
       { path: 'environments', name: '环境管理', component: () => import('@/views/Environments.vue'), meta: { title: '环境管理', icon: 'Setting' } },
       { path: 'capture', name: '流量录制', component: () => import('@/views/Capture.vue'), meta: { title: '流量录制', icon: 'VideoCamera' } },
       { path: 'flows', name: '流量管理', component: () => import('@/views/Flows.vue'), meta: { title: '流量管理', icon: 'Connection' } },

@@ -32,7 +32,7 @@ def test_full_pipeline(client, auth_headers, project, mock_server):
     )
     assert gen.json()["data"]["created"] >= 5
     cases = client.get(
-        "/api/v1/cases", params={"endpoint_id": endpoint_id}, headers=auth_headers
+        "/api/v1/cases", params={"endpoint_id": endpoint_id, "page_size": 100}, headers=auth_headers
     ).json()["data"]["items"]
     normal = next(c for c in cases if c["case_type"] == "normal")
     assert normal["expected_confirmed"] is False  # 预期不得自动判定正确

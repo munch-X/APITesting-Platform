@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { caseApi, endpointApi } from '@/api'
+import { appApi, caseApi, endpointApi } from '@/api'
 import { useUserStore } from '@/stores/user'
 
 const user = useUserStore()
@@ -16,14 +16,18 @@ const editing = ref<number | null>(null)
 const form = reactive<any>({ name: '', endpoint_id: null, method: 'GET', path: '', request_config_text: '{}', assertions_text: '[]', expected_response: '', priority: 'P2', case_type: 'normal', enabled: true })
 const genDialog = ref(false)
 const genEndpoint = ref<number | null>(null)
+const genClientType = ref('')
+const clientProfiles = ref<any[]>([])
 
 async function load() {
   loading.value = true
   try {
-    const [list, st, eps] = await Promise.all([
-      caseApi.list(query), caseApi.stats({ project_id: query.project_id }), endpointApi.list({ page: 1, page_size: 300 }),
+    const [list, st, eps, profiles] = await Promise.all([
+      caseApi.list(query), caseApi.stats({ project_id: query.project_id }),
+      endpointApi.list({ page: 1, page_size: 300 }), appApi.clientProfiles(),
     ]) as any[]
     rows.value = list.items; total.value = list.total; stats.value = st; endpoints.value = eps.items
+    clientProfiles.value = profiles.profiles || []
   } finally { loading.value = false }
 }
 function openCreate() {
@@ -52,7 +56,7 @@ async function save() {
 }
 async function generate() {
   if (!genEndpoint.value) { ElMessage.warning('请选择接口'); return }
-  const r: any = await caseApi.generate(genEndpoint.value)
+  const r: any = await caseApi.generate(genEndpoint.value, genClientType.value || undefined)
   ElMessage.success(`生成 ${r.created} 条候选用例（预期结果需人工确认）`)
   genDialog.value = false; load()
 }
@@ -126,10 +130,14 @@ onMounted(load)
     </el-dialog>
 
     <el-dialog v-model="genDialog" title="从接口资产生成候选用例" width="520px">
-      <div class="hint">生成 9 类候选用例；所有预期结果默认标记「待确认」，不会自动判定为正确。</div>
+      <div class="hint">按等价类、边界值、判定表、状态转换、场景、幂等、契约、鲁棒、安全、性能 10 类方法论生成最多 36 类候选用例，其中等价类 10 类、边界值 12 类（经典七点取点、长度 255/256、分页与多字节字符边界）；所有预期结果默认标记「待确认」，边界取点需人工核对业务上下界。</div>
       <el-select v-model="genEndpoint" placeholder="选择接口" filterable style="width:100%">
         <el-option v-for="e in endpoints" :key="e.id" :label="`${e.method} ${e.path_template}`" :value="e.id" />
       </el-select>
+      <el-select v-model="genClientType" placeholder="目标端型（可选，注入该端默认请求头）" clearable style="width:100%;margin-top:12px">
+        <el-option v-for="p in clientProfiles" :key="p.key" :label="p.name" :value="p.key" />
+      </el-select>
+      <div class="hint" style="margin-top:8px">选择 Android / iOS / 小程序等端型后，生成的用例会带上对应 User-Agent 与端标识头，便于按端执行与回归。</div>
       <template #footer><el-button @click="genDialog = false">取消</el-button><el-button type="primary" @click="generate">生成</el-button></template>
     </el-dialog>
   </div>

@@ -93,9 +93,17 @@ onMounted(load)
             <el-table-column type="selection" width="45" />
             <el-table-column prop="name" label="候选用例" min-width="280" />
             <el-table-column prop="case_type" label="类型" width="160" />
+            <el-table-column prop="design_method" label="设计方法论" width="130">
+              <template #default="{ row }">
+                <el-tag size="small" type="info" effect="plain">{{ row.design_method || row.request_config?._design?.method_name || '—' }}</el-tag>
+              </template>
+            </el-table-column>
             <el-table-column prop="priority" label="优先级" width="100" />
             <el-table-column label="预期" width="110"><el-tag size="small" type="warning">待确认</el-tag></el-table-column>
           </el-table>
+          <div class="muted mt-8" style="font-size:12px">
+            用例依据等价类划分、边界值、判定表、状态转换、场景法、幂等性、契约、鲁棒性、安全、性能等业界通用测试设计方法生成；预期结果均需人工确认。
+          </div>
           <div class="toolbar mt-16">
             <el-checkbox v-model="confirmExpectations">我已确认这些用例的预期结果（否则保持待确认）</el-checkbox>
             <el-button v-if="user.can('editor')" type="primary" @click="apply">写入已勾选用例</el-button>

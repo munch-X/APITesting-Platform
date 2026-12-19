@@ -146,7 +146,10 @@ def apply_cases(
             enabled=True,
             source="ai",
             ai_reviewed=True,
-            notes=f"由 {provider.name} 生成，审核人={user.username}",
+            notes=(
+                f"[{candidate.get('design_method') or 'AI 建议'}] "
+                f"由 {provider.name} 生成，审核人={user.username}"
+            ),
         )
         db.add(case)
         applied.append({"name": name, "case_no": case.case_no})

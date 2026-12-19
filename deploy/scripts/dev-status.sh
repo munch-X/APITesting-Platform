@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # 检查本地开发环境各服务是否可访问
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -d "$SCRIPT_DIR/../../backend" ]; then ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+else ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"; fi
 PG_BIN="${PG_BIN:-/tmp/pg-local/postgresql@16/16.16/bin}"
 LAN_IP="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
 
@@ -36,8 +38,8 @@ else
   echo "  未找到 pg_isready：$PG_BIN"
 fi
 
-echo "=== 日志（尾部） ==="
-for f in "$ROOT"/logs/*.log; do
+echo "=== 启动输出（尾部，平台运行日志见 系统管理 → 运行日志） ==="
+for f in "$ROOT"/data/dev/*.log; do
   [ -f "$f" ] || continue
   echo "--- $(basename "$f") ---"
   tail -3 "$f"

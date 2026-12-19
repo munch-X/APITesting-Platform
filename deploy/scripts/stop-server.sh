@@ -2,7 +2,9 @@
 # 停止由 scripts/start-server.sh 启动的服务
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -d "$SCRIPT_DIR/../../backend" ]; then ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+else ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"; fi
 PID_FILE="$ROOT/data/pids/server.pid"
 
 if [ ! -f "$PID_FILE" ]; then

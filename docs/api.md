@@ -22,6 +22,8 @@
 | GET/PUT/DELETE | `/environments/{id}` | 环境详情 / 更新 / 删除 |
 | GET/POST | `/environments/variables` 与 `/variables/list` | 全局变量读取（敏感值掩码）/ 写入 |
 | GET/POST | `/applications` | 应用端列表 / 新建（web/android/ios/miniapp/h5/other） |
+| GET | `/applications/client-profiles` | 各端型默认请求头、证书与接入说明目录 |
+| GET | `/applications/client-profiles/{type}/setup` | 指定端型的代理配置、CA 信任与注意事项步骤 |
 | GET/PUT/DELETE | `/applications/{id}` | 应用端详情 / 更新 / 删除 |
 
 ## 流量录制 `/api/v1/capture`
@@ -78,7 +80,8 @@
 |---|---|---|
 | GET/POST | `/cases` | 用例列表 / 新建 |
 | GET | `/cases/stats` | 统计（启用数、待确认数、类型/优先级分布） |
-| POST | `/cases/generate?endpoint_id=N` | 从接口生成 9 类候选用例（预期待确认） |
+| GET | `/cases/design-methods` | 用例生成的测试设计方法论目录与模板清单（等价类 / 边界值两类附 `typical_points` 取点说明） |
+| POST | `/cases/generate?endpoint_id=N&client_type=miniapp` | 按 10 类方法论生成最多 36 类候选用例（等价类 10 类、边界值 12 类），不满足条件的模板自动跳过；`client_type` 指定端型并注入默认请求头（预期待确认） |
 | GET/PUT/DELETE | `/cases/{id}` | 详情 / 更新 / 删除 |
 | POST | `/cases/{id}/toggle` / `/confirm-expectation` | 启用切换 / 确认预期 |
 | GET/POST | `/scenarios` | 业务场景列表 / 新建 |
@@ -115,6 +118,8 @@
 | GET/POST | `/users` | 用户列表 / 新建（管理员） |
 | PUT/DELETE | `/users/{id}` | 更新 / 删除（禁止删除当前账号） |
 | GET | `/audit-logs` | 审计日志（管理员） |
+| GET | `/logs` | 运行日志分页查询，支持 level / logger / keyword 过滤（管理员） |
+| DELETE | `/logs?days=7` | 清理指定天数前的运行日志（管理员） |
 | GET | `/dashboard` | 工作台聚合数据 |
 | GET | `/config` | 非敏感运行配置 |
 

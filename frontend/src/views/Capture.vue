@@ -14,6 +14,9 @@ const dialog = ref(false)
 const form = reactive<any>({ name: '', target_url: '', project_id: null, application_id: null, proxy_port: 8888, config: '' })
 const cmdDialog = ref(false)
 const command = ref<any>({})
+const guideType = ref('web')
+const currentGuide = computed(() => command.value?.client_setup_guides?.[guideType.value] || command.value?.client_setup || null)
+function currentGuideLabel(key: string) { return command.value?.client_setup_guides?.[key]?.name || key }
 const caDialog = ref(false)
 const caInfo = ref<any>({})
 let timer: ReturnType<typeof setInterval> | null = null
@@ -85,7 +88,11 @@ async function start(row: any) {
 }
 async function stop(row: any) { await captureApi.stop(row.id); ElMessage.success('已停止'); load() }
 async function remove(row: any) { await ElMessageBox.confirm(`删除会话「${row.name}」？`, '警告', { type: 'warning' }); await captureApi.removeSession(row.id); load() }
-async function showCommand(row: any) { command.value = await captureApi.command(row.id); cmdDialog.value = true }
+async function showCommand(row: any) {
+  command.value = await captureApi.command(row.id)
+  guideType.value = command.value?.client_type || 'web'
+  cmdDialog.value = true
+}
 async function showCa() { caInfo.value = await captureApi.caCert(); caDialog.value = true }
 async function copyCommand() {
   try { await navigator.clipboard.writeText(command.value.command || ''); ElMessage.success('启动命令已复制') }
@@ -191,6 +198,24 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
       <div class="hint" style="margin-top:14px">客户端验证命令（把请求经代理发出，即可在「流量管理 / 接口资产」看到真实接口；HTTPS 需先信任 CA）：</div>
       <el-input :model-value="verifyCommand" readonly />
       <el-button style="margin-top:8px" @click="copyVerify">复制验证命令</el-button>
+      <el-divider content-position="left">客户端接入指引（按端型）</el-divider>
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
+        <span class="muted" style="font-size:12px">端型</span>
+        <el-select v-model="guideType" style="width:220px" size="small">
+          <el-option v-for="(_, key) in (command.client_setup_guides || {})" :key="key" :label="currentGuideLabel(String(key))" :value="String(key)" />
+        </el-select>
+        <span class="hint" v-if="command.client_type">本会话绑定端型：{{ currentGuideLabel(command.client_type) }}</span>
+      </div>
+      <template v-if="currentGuide">
+        <div class="hint" style="margin-bottom:8px">{{ currentGuide.description }}</div>
+        <ol style="margin:0 0 10px 18px;padding:0">
+          <li v-for="(s, i) in currentGuide.steps" :key="i" style="font-size:12px;line-height:1.8">{{ s }}</li>
+        </ol>
+        <div class="hint"><b>CA 证书：</b>{{ currentGuide.cert_setup }}</div>
+        <div class="hint" style="margin-top:6px"><b>注意事项：</b>{{ (currentGuide.notes || []).join('；') }}</div>
+        <div class="hint" style="margin-top:6px"><b>默认请求头：</b></div>
+        <pre class="code-block">{{ JSON.stringify(currentGuide.default_headers || {}, null, 2) }}</pre>
+      </template>
       <div class="hint" style="margin-top:12px">环境变量（敏感项已隐藏）：</div>
       <pre class="code-block">{{ JSON.stringify(command.env || {}, null, 2) }}</pre>
     </el-dialog>
@@ -198,10 +223,14 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     <el-dialog v-model="caDialog" title="HTTPS 证书安装说明" width="640px">
       <ol>
         <li>启动 mitmdump 后，在客户端浏览器访问 <code>http://mitm.it</code> 下载对应平台 CA 证书。</li>
-        <li>Android / iOS 需在系统证书管理中安装并信任，微信小程序需使用支持代理调试的环境。</li>
         <li>客户端设置 HTTP 代理为平台显示的 <code>代理IP:端口</code>。</li>
         <li>录制流量先写入采集机本地 SQLite 队列，后端恢复后幂等补传，不会因服务重启丢失。</li>
       </ol>
+      <div class="hint" style="margin-top:10px"><b>分端证书与代理说明：</b></div>
+      <div v-for="(text, key) in (caInfo.instructions || {})" :key="key" class="hint" style="margin-bottom:4px">
+        <b>{{ key }}</b>：{{ text }}
+      </div>
+      <div class="hint" style="margin-top:10px">Android 7+ / iOS / 小程序真机的完整步骤见「应用端管理 → 接入指引」或采集机启动命令弹窗。</div>
     </el-dialog>
   </div>
 </template>

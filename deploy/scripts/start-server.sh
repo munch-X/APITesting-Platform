@@ -4,7 +4,9 @@
 # 端口优先级：--port > 环境变量 APP_PORT > .env 的 APP_PORT > 8080
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -d "$SCRIPT_DIR/../../backend" ]; then ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+else ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"; fi
 cd "$ROOT"
 
 if [ -f "$ROOT/.env" ]; then
@@ -27,10 +29,11 @@ while [ $# -gt 0 ]; do
 done
 
 PID_DIR="$ROOT/data/pids"
-LOG_DIR="$ROOT/logs"
 PID_FILE="$PID_DIR/server.pid"
-LOG_FILE="$LOG_DIR/server.log"
-mkdir -p "$PID_DIR" "$LOG_DIR"
+# 平台运行日志默认写数据库（系统管理 → 运行日志）；此处仅保留启动阶段的标准输出，
+# 用于数据库尚未就绪时排障，放在 data/ 下而不是单独的 logs/ 目录。
+LOG_FILE="$ROOT/data/server.log"
+mkdir -p "$PID_DIR" "$(dirname "$LOG_FILE")"
 
 port_listening() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 
@@ -47,7 +50,7 @@ if [ ! -x "$PY" ]; then
   exit 1
 fi
 
-nohup "$ROOT/scripts/serve.sh" --port "$APP_PORT" --host "$APP_HOST" >> "$LOG_FILE" 2>&1 &
+nohup "$SCRIPT_DIR/serve.sh" --port "$APP_PORT" --host "$APP_HOST" >> "$LOG_FILE" 2>&1 &
 echo $! > "$PID_FILE"
 
 # 等待健康检查通过（最多 60 秒）
@@ -77,7 +80,8 @@ fi
 echo "  API 文档   http://127.0.0.1:${APP_PORT}/docs"
 echo "  健康检查   http://127.0.0.1:${APP_PORT}/health"
 echo "  登录账号   ${DEFAULT_ADMIN_USERNAME:-admin}（口令见 .env 的 DEFAULT_ADMIN_PASSWORD）"
-echo "  运行日志   $LOG_FILE"
+echo "  运行日志   系统管理 → 运行日志（数据库）"
+echo "  启动输出   $LOG_FILE（仅数据库未就绪时排障用）"
 echo "  停止服务   ./scripts/stop-server.sh"
 echo "  改端口     ./scripts/start-server.sh --port 8081"
 echo "=========================================="

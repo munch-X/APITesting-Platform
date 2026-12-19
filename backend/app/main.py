@@ -25,11 +25,12 @@ from app.core.errors import (
     unhandled_error_handler,
     validation_error_handler,
 )
-from app.core.logging import configure_logging, get_logger
+from app.core.logging import configure_logging, get_logger, shutdown_logging
 from app.core.response import ok
 from app.core.security import hash_password
 from app.db.base import SessionLocal, engine, init_db
 from app.db.models import User
+from app.services.log_service import purge
 
 logger = get_logger(__name__)
 
@@ -66,9 +67,16 @@ async def lifespan(_: FastAPI):
     configure_logging(settings.LOG_LEVEL)
     settings.validate_runtime_security()
     init_db()
+    # 启动时按保留期清理运行日志，避免 system_logs 无限增长
+    db = SessionLocal()
+    try:
+        purge(db)
+    finally:
+        db.close()
     bootstrap_admin()
     logger.info("平台启动完成 env=%s", settings.ENV)
     yield
+    shutdown_logging()
     engine.dispose()
 
 

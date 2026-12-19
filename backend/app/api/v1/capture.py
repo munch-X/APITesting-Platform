@@ -23,7 +23,7 @@ from app.db.base import get_db
 from app.db.models import Application, CaptureSession, HttpFlow, Project, User
 from app.repositories.base import CRUDBase
 from app.schemas.common import ORMModel
-from app.services import audit_service, flow_service
+from app.services import audit_service, client_profiles as client_profile_service, flow_service
 
 router = APIRouter(prefix="/capture", tags=["流量录制"])
 repo = CRUDBase[CaptureSession, "SessionIn", "SessionUpdate"](CaptureSession)
@@ -229,11 +229,21 @@ def preview_command(
     session = repo.get(db, session_id)
     cmd, env = _addon_command(session, _resolved_api_base(request))
     safe_env = {k: ("***" if "TOKEN" in k else v) for k, v in env.items() if k.startswith("CAPTURE_")}
+    proxy = f"http://127.0.0.1:{session.proxy_port}"
+    # 会话绑定的应用端决定客户端接入方式：Android/iOS 原生、小程序、H5 各有不同步骤
+    app = db.get(Application, session.application_id) if session.application_id else None
+    client_type = app.app_type if app else None
     return ok({
         "command": " ".join(cmd),
         "env": safe_env,
-        "proxy": f"http://127.0.0.1:{session.proxy_port}",
+        "proxy": proxy,
         "api_base": env.get("CAPTURE_API_BASE"),
+        "client_type": client_type,
+        "client_setup": client_profile_service.setup_guide(client_type, proxy),
+        "client_setup_guides": {
+            key: client_profile_service.setup_guide(key, proxy)
+            for key in client_profile_service.CLIENT_TYPES
+        },
     })
 
 
@@ -343,10 +353,10 @@ def ca_cert_info(_: User = Depends(get_current_user)):
             "cert_dir": str(home),
             "files": ["mitmproxy-ca-cert.pem", "mitmproxy-ca-cert.p12", "mitmproxy-ca-cert.cer"],
             "instructions": {
-                "web": "浏览器访问 http://mitm.it 下载并安装证书；Chrome 需信任为『受信任的根证书颁发机构』",
-                "android": "将 crt 证书安装到设备，Android 7+ 需在系统证书或应用级信任用户 CA",
-                "ios": "通过 Settings > General → VPN & Device Management 安装描述文件并信任",
-                "miniapp": "在微信开发者工具中设置代理并信任 mitmproxy CA，真机需安装证书并开启信任",
+                key: meta["cert_setup"] for key, meta in client_profile_service.CLIENT_PROFILES.items()
+            },
+            "proxy_setup": {
+                key: meta["proxy_setup"] for key, meta in client_profile_service.CLIENT_PROFILES.items()
             },
         }
     )

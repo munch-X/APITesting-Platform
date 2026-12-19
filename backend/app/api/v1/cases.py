@@ -128,11 +128,23 @@ def case_stats(
     )
 
 
+@router.get("/design-methods")
+def design_methods(_: User = Depends(get_current_user)):
+    """返回用例生成所依据的业界通用测试设计方法论目录，供前端展示与人工复核说明。"""
+    return ok({"methods": case_service.design_method_catalog(),
+               "templates": [
+                   {"case_type": t[0], "label": t[1], "method": t[2], "priority": t[3]}
+                   for t in case_service.CASE_TEMPLATES
+               ]})
+
+
 @router.post("/generate")
 def generate_cases(
-    endpoint_id: int, db: Session = Depends(get_db), _: User = Depends(require_editor)
+    endpoint_id: int, client_type: str | None = None,
+    db: Session = Depends(get_db), _: User = Depends(require_editor),
 ):
-    created = case_service.generate_from_endpoint(db, endpoint_id)
+    """client_type 指定端型（web/android/ios/miniapp/h5/other），为该端注入默认请求头。"""
+    created = case_service.generate_from_endpoint(db, endpoint_id, client_type=client_type)
     return ok({"created": len(created), "cases": [CaseOut.model_validate(c).model_dump() for c in created]})
 
 

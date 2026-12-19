@@ -72,7 +72,9 @@ class LocalHeuristicProvider:
         test_points = [
             "HTTP 状态码与响应结构校验",
             "必填参数缺失（需人工确认必填规则）",
-            "参数类型错误与边界值",
+            "参数类型错误与鲁棒性容错",
+            "等价类划分：有效类（布尔两值、选填省略）与无效类（格式错误、负数、零值、纯空白、空集合）",
+            "边界值分析：min-1/min/min+1/max-1/max/max+1 经典取点、字符串长度上界与刚越界、集合规模、分页边界、多字节字符",
         ]
         if method in ("POST", "PUT", "PATCH"):
             test_points.append("重复提交与幂等性")
@@ -91,27 +93,66 @@ class LocalHeuristicProvider:
             "requires_review": True,
         }
 
+    # 对齐后端 services/case_service.py 的业界测试设计方法论：
+    # (case_type, 标签, 方法论, 优先级)；仅对写方法给幂等/状态冲突候选。
+    CASE_METHODS = [
+        ("normal", "正常场景（有效等价类）", "等价类划分", "P1", False),
+        ("missing_required", "必填参数缺失（无效等价类）", "等价类划分", "P1", False),
+        ("boundary", "边界值分析", "边界值分析", "P2", False),
+        ("wrong_type", "参数类型错误", "鲁棒性/容错", "P2", False),
+        ("empty_value", "空值容错", "鲁棒性/容错", "P3", False),
+        ("special_chars", "特殊字符/注入串", "安全性测试", "P3", False),
+        ("permission", "未携带鉴权", "安全性测试", "P1", False),
+        ("token_invalid", "Token 失效", "安全性测试", "P1", False),
+        ("contract_schema", "响应结构契约", "契约测试", "P2", False),
+        ("latency", "响应时延基线", "性能测试", "P3", False),
+        ("idempotency", "重复提交幂等性", "幂等性测试", "P2", True),
+        ("abnormal_flow", "异常业务流", "场景法", "P2", False),
+        ("decision_combo", "多条件组合", "判定表法", "P3", False),
+        ("state_conflict", "状态冲突/非法跃迁", "状态转换法", "P2", True),
+    ]
+
     def suggest_cases(self, context: dict[str, Any]) -> list[dict[str, Any]]:
-        method = str(context.get("method") or "GET")
+        method = str(context.get("method") or "GET").upper()
+        is_write = method in ("POST", "PUT", "PATCH")
         suggestions: list[dict[str, Any]] = []
-        for case_type, label, priority in (
-            ("normal", "正常流程", "P1"),
-            ("abnormal_status", "业务异常状态", "P2"),
-            ("idempotency", "重复请求幂等性", "P2"),
-            ("response_schema", "响应字段结构", "P2"),
-        ):
-            if case_type == "idempotency" and method == "GET":
+        base_request = context.get("base_request") or {}
+        for case_type, label, design, priority, write_only in self.CASE_METHODS:
+            if write_only and not is_write:
                 continue
+            request_config = json.loads(json.dumps(base_request))
+            request_config["_design"] = {"method_name": design, "dimension": label}
+            if case_type == "permission":
+                request_config["headers"] = {}
+                expected = 401
+            elif case_type == "token_invalid":
+                request_config.setdefault("headers", {})["Authorization"] = "Bearer invalid-token-for-test"
+                expected = 401
+            elif case_type == "idempotency":
+                request_config.setdefault("headers", {})["Idempotency-Key"] = "idem-generated-test-key"
+                expected = 200
+            elif case_type in ("missing_required", "wrong_type", "special_chars", "decision_combo"):
+                expected = 400
+            elif case_type == "abnormal_flow":
+                expected = 404
+            elif case_type == "state_conflict":
+                expected = 409
+            else:
+                expected = 200
+            assertions: list[dict[str, Any]] = [{"type": "status_code", "op": "eq", "expected": expected}]
+            if case_type == "contract_schema":
+                assertions.append({"type": "json_field", "path": "$", "op": "exists", "expected": True})
+            if case_type == "latency":
+                assertions.append({"type": "response_time", "op": "lt", "expected": 3000})
             suggestions.append(
                 {
                     "name": f"{context.get('method', '')} {context.get('path_template', '')} - {label}",
                     "case_type": case_type,
                     "priority": priority,
-                    "request_config": context.get("base_request") or {},
-                    "assertions": [
-                        {"type": "status_code", "op": "eq", "expected": 200}
-                    ],
-                    "expected_response": "待人工确认业务预期",
+                    "design_method": design,
+                    "request_config": request_config,
+                    "assertions": assertions,
+                    "expected_response": f"[{design}] 待人工确认业务预期",
                     "expected_confirmed": False,
                     "source": "ai",
                 }

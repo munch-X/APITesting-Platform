@@ -18,7 +18,7 @@ from app.core.response import ok, page
 from app.core.security import get_current_user, require_editor
 from app.db.base import get_db
 from app.db.models import ApiEndpoint, AuditLog, HttpFlow, TestCase, User
-from app.services import audit_service, debug_service, pipeline_service
+from app.services import audit_service, client_profiles as client_profile_service, debug_service, pipeline_service
 
 router = APIRouter(prefix="/debug", tags=["接口调试"])
 _PASSWORD_RE = re.compile(r'(?i)("password"\s*:\s*")[^"]*(")')
@@ -40,6 +40,7 @@ class DebugIn(BaseModel):
     record: bool = False  # 同时落库为流量 + 接口资产
     save_as_case: bool = False
     case_name: str = ""
+    client_type: str | None = None  # web/android/ios/miniapp/h5/other：模拟该端默认请求头
 
 
 @router.get("/endpoints")
@@ -147,6 +148,8 @@ def send_request(
     payload: DebugIn, request: Request, db: Session = Depends(get_db),
     user: User = Depends(require_editor),
 ):
+    # 按端型注入默认请求头（显式填写的头优先），使调试与保存的用例带上端标识
+    effective_headers = client_profile_service.merge_headers(payload.headers, payload.client_type)
     if payload.record:
         # 有接口资产时归属其项目，避免另建链路项目
         ep = db.get(ApiEndpoint, payload.endpoint_id) if payload.endpoint_id else None
@@ -154,7 +157,7 @@ def send_request(
         session = pipeline_service.chain_session(db, project)
         env = pipeline_service.chain_environment(db, project)
         result = pipeline_service.probe(
-            db, method=payload.method, url=payload.url, headers=payload.headers,
+            db, method=payload.method, url=payload.url, headers=effective_headers,
             query=payload.query, body_type=payload.body_type, body=payload.body,
             capture_id=session.capture_id, record=True, variables=payload.variables,
             timeout=payload.timeout, environment_id=env.id,
@@ -164,7 +167,7 @@ def send_request(
             db,
             method=payload.method,
             url=payload.url,
-            headers=payload.headers,
+            headers=effective_headers,
             query=payload.query,
             body_type=payload.body_type,
             body=payload.body,
@@ -180,7 +183,7 @@ def send_request(
         config = {
             "method": payload.method.upper(), "scheme": parsed.scheme or "https",
             "host": parsed.netloc, "path": parsed.path or "/",
-            "headers": payload.headers, "query": payload.query,
+            "headers": effective_headers, "query": payload.query,
             "body_type": payload.body_type, "body": payload.body,
         }
         case = TestCase(
@@ -196,7 +199,7 @@ def send_request(
             expected_response="由调试请求保存，预期结果待人工确认",
             assertions=[{"type": "status_code", "op": "eq", "expected": 200}],
             expected_confirmed=False, enabled=True, source="manual",
-            notes="由接口调试页保存；断言需按业务语义复核",
+            notes=f"由接口调试页保存（端型={client_profile_service.normalize(payload.client_type) or '未指定'}）；断言需按业务语义复核",
         )
         db.add(case)
         db.commit()
@@ -212,6 +215,7 @@ def send_request(
             "duration_ms": result.get("duration_ms"),
             "endpoint_id": payload.endpoint_id or result.get("endpoint_id"),
             "flow_id": payload.flow_id, "recorded": bool(payload.record),
+            "client_type": client_profile_service.normalize(payload.client_type) or "",
         },
         ip=request.client.host if request.client else "",
     )

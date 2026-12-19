@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from app.core.response import ok, page
 from app.core.safe import like_contains
 from app.core.security import get_current_user, hash_password, require_admin, verify_password
 from app.db.base import get_db
-from app.db.models import AuditLog, SystemSetting, User
+from app.db.models import AuditLog, SystemLog, SystemSetting, User
 from app.repositories.base import CRUDBase
 
 router = APIRouter(prefix="/system", tags=["系统管理"])
@@ -33,10 +33,10 @@ MAX_TEXT_LEN = 200
 def _defaults() -> dict[str, str]:
     return {
         "app_name": settings.APP_NAME,
-        "brand_title": "APIForge",
+        "brand_title": "APITesting-Platform",
         "brand_subtitle": "接口自动化测试平台",
-        "brand_logo_text": "AF",
-        "login_title": "APIForge",
+        "brand_logo_text": "ATP",
+        "login_title": "APITesting-Platform",
         "login_subtitle": "接口自动化测试 · 流量录制 · 用例生成 · 自动执行",
         "login_tip": "",
         "demo_text": "",
@@ -178,6 +178,51 @@ def audit_logs(
     )
 
 
+@router.get("/logs")
+def system_logs(
+    paging: dict = Depends(pagination), level: str | None = None,
+    logger: str | None = None, keyword: str | None = None,
+    db: Session = Depends(get_db), _: User = Depends(require_admin),
+):
+    """运行日志：默认落库，管理员在系统管理页查看，无需再翻 logs/ 目录。"""
+    query = db.query(SystemLog)
+    if level:
+        query = query.filter(SystemLog.level == level.upper())
+    if logger:
+        query = query.filter(SystemLog.logger.like(like_contains(logger), escape="\\"))
+    if keyword:
+        query = query.filter(SystemLog.message.like(like_contains(keyword), escape="\\"))
+    total = query.count()
+    rows = (
+        query.order_by(SystemLog.created_at.desc(), SystemLog.id.desc())
+        .offset((paging["page"] - 1) * paging["page_size"])
+        .limit(paging["page_size"])
+        .all()
+    )
+    return page(
+        [
+            {
+                "id": r.id, "level": r.level, "logger": r.logger,
+                "message": r.message, "context": r.context,
+                "created_at": r.created_at,
+            }
+            for r in rows
+        ],
+        total, paging["page"], paging["page_size"],
+    )
+
+
+@router.delete("/logs")
+def purge_system_logs(
+    days: int = Query(default=7, ge=1, le=3650),
+    db: Session = Depends(get_db), _: User = Depends(require_admin),
+):
+    """按保留期清理运行日志，防止 system_logs 无限增长。"""
+    from app.services.log_service import purge
+
+    return ok({"deleted": purge(db, days), "before_days": days})
+
+
 @router.get("/dashboard")
 def dashboard(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
     from app.db.models import (
@@ -248,6 +293,10 @@ def public_config(_: User = Depends(get_current_user)) -> dict[str, Any]:
             "app_name": settings.APP_NAME,
             "env": settings.ENV,
             "log_level": settings.LOG_LEVEL,
+            "log_to_db": settings.LOG_TO_DB,
+            "log_to_file": settings.LOG_TO_FILE,
+            "log_dir": settings.LOG_DIR if settings.LOG_TO_FILE else "",
+            "log_retention_days": settings.LOG_RETENTION_DAYS,
             "database_dialect": "PostgreSQL" if settings.is_postgres else "SQLite",
             "db_pool_size": settings.DB_POOL_SIZE,
             "db_max_overflow": settings.DB_MAX_OVERFLOW,

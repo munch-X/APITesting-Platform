@@ -1,0 +1,4 @@
+package: apitesting-platform
+release: v1.0.0
+kind: single-port-tarball
+built-by: deploy/scripts/build-package.sh

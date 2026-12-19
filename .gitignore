@@ -26,7 +26,21 @@ dist/
 *.tsbuildinfo
 .vite/
 
-# ─── 运行产物：数据库 / 日志 / PID / 上传 / 采集缓冲 / 部署包 ──
+# ─── 压缩包与解压目录：交付包/源码 zip 一律不入库 ──────────────
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.gz
+*.rar
+*.7z
+apitesting-platform-*/
+api-testing-platform-*/
+APITesting-Platform*/
+API Testing Platform*/
+
+# ─── 运行产物：数据库 / 日志 / PID / 上传 / 采集缓冲 / 部署包（deploy/release/） ──
+# logs/ 与 backend/logs/ 只在 LOG_TO_FILE=true 时由平台生成；backend/data/logs/ 是采集日志，不能删除
 data/
 logs/
 release/
@@ -52,3 +66,6 @@ Thumbs.db
 
 # ─── 内部资料：不对外发布 ──────────────────────────────────
 internal/
+# AI 生成的协作约定与安全评估，仅本地保留，不上传 GitHub
+AGENTS.md
+SECURITY.md

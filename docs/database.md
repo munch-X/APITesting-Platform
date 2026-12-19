@@ -10,6 +10,7 @@
 | 测试设计 | `business_scenarios`, `scenario_steps`, `test_suites`, `test_cases` | 场景、步骤、套件、用例 |
 | 运行记录 | `test_executions`, `execution_results`, `execution_logs` | 执行汇总、逐用例结果、日志 |
 | 审计 | `audit_logs` | 谁在何时做了什么（不软删） |
+| 运行日志 | `system_logs` | 平台运行日志默认落库，级别/来源/内容/上下文，按保留期清理 |
 
 四层之间通过外键关联：`http_flows.endpoint_id → api_endpoints.id`、`test_cases.endpoint_id → api_endpoints.id`、`execution_results.case_id → test_cases.id`。原始流量不因接口资产删除而丢失（外键 `SET NULL`）。
 
@@ -46,7 +47,7 @@ cd backend
 
 ## 4. 迁移
 
-- `migrations/versions/0001_initial.py` 为基线迁移，使用 `Base.metadata.create_all/checkfirst` 创建全部 19 张表。
+- `migrations/versions/0001_initial.py` 为基线迁移，使用 `Base.metadata.create_all/checkfirst` 创建初始业务表；`0003_system_settings` 增加界面配置表，`0004_system_logs` 增加运行日志表，当前共 21 张业务表。
 - 后续变更使用 `alembic revision --autogenerate -m "描述"` 生成增量脚本。
 - `migrations/env.py` 从 `DATABASE_URL` 环境变量读取连接串（优先于 ini 默认值）。
 
@@ -60,6 +61,7 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/mitm_platform
 - 流量：默认保留 90 天（可按项目配置），超期由运维任务按 `created_at` 归档后软删除。
 - 执行记录：保留 180 天；`execution_results` 与 `execution_logs` 随执行记录级联删除。
 - 审计日志：保留 365 天，不软删。
+- 运行日志：默认 7 天（`LOG_RETENTION_DAYS`），启动与「系统管理 → 运行日志」的清理按钮共用同一实现；不软删。
 - 备份：PostgreSQL 使用 `pg_dump -Fc` 每日全量备份并保留 14 天；恢复用 `pg_restore`。SQLite 开发库可直接复制文件。
 
 ## 6. 连接池（阶段一要求）
@@ -70,7 +72,7 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/mitm_platform
 - **SQLite**：`check_same_thread=False`，内存库使用 `StaticPool`，不启用上述池参数。
 - **Alembic**：迁移使用 `NullPool` 短连接，PostgreSQL 下同样注入 `connect_timeout`，避免不可达时长时间挂起。
 
-实机验收（PostgreSQL 16.16）：`engine.pool` 为 `QueuePool size=10 max_overflow=20 recycle=1800 timeout=30`；`TEST_DATABASE_URL` 指向该库时 24 项自动化测试全部通过。
+实机验收（PostgreSQL 16.16）：`engine.pool` 为 `QueuePool size=10 max_overflow=20 recycle=1800 timeout=30`；`TEST_DATABASE_URL` 指向该库时 50 项自动化测试全部通过。
 
 ## 7. 注意事项
 
